@@ -204,7 +204,7 @@ Shifts сохраняет результат и его версию, затем 
 ```sh
 go test ./...
 go vet ./...
-go test -tags integration -count=1 ./internal/backend
+go test -tags integration -count=1 ./internal/sessions ./internal/verification
 go test -tags e2e -count=1 -timeout 8m ./tests
 ```
 

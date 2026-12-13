@@ -11,9 +11,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/bypara/PickMe2/internal/backend"
 	"github.com/bypara/PickMe2/internal/platform"
 	"github.com/bypara/PickMe2/internal/rpc"
+	"github.com/bypara/PickMe2/internal/service"
 	"github.com/bypara/PickMe2/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -90,7 +90,10 @@ func run(ctx context.Context, name string) error {
 		defer conn.Close()
 		peers[peer] = conn
 	}
-	if err := backend.Register(ctx, srv, name, pool, client, peers); err != nil {
+	var module service.Module
+	modules[name](&module)
+	app := &service.App{Name: name, DB: pool, Cache: client, Peers: peers}
+	if err := module.Start(ctx, srv, app); err != nil {
 		return err
 	}
 	go func() {

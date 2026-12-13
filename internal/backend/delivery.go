@@ -24,6 +24,8 @@ var subjects = map[string]string{
 }
 
 func startDelivery(ctx context.Context, a *app) {
+	q := maildb.New(a.db)
+	go expireMessages(ctx, q)
 	key, from := os.Getenv("RESEND_API_KEY"), os.Getenv("RESEND_FROM_EMAIL")
 	if key == "" || from == "" {
 		slog.Warn("отправка писем отключена, заполните настройки Resend")
@@ -35,7 +37,6 @@ func startDelivery(ctx context.Context, a *app) {
 		client.ApiKey = "local"
 		client.BaseURL, _ = url.Parse("http://mailbox:8025/")
 	}
-	q := maildb.New(a.db)
 	for range 2 {
 		go func() {
 			ticker := time.NewTicker(time.Second)
@@ -57,6 +58,10 @@ func startDelivery(ctx context.Context, a *app) {
 			}
 		}()
 	}
+}
+
+// Даже без ключа провайдера не оставляем временные секреты в очереди.
+func expireMessages(ctx context.Context, q *maildb.Queries) {
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {

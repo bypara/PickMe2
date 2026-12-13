@@ -17,20 +17,9 @@ func createMeetingRequest(r *service.Request) (rpc.Data, error) {
 	if err = animalclient.Check(r, r.ID, true); err != nil {
 		return nil, err
 	}
-	return r.One(`INSERT INTO meeting_requests(user_id,animal_id,preferred_at,comment,events)
-   VALUES($1,$2,$3,$4,$5) RETURNING `+meetingFields, r.UserID(), r.ID, preferred, r.Get("comment"), meetingEvent(r.UserID(), r.ID, "pending", ""))
+	return insertMeeting(r, preferred, meetingEvent(r.UserID(), r.ID, "pending", ""))
 }
 
-func listMeetingRequests(r *service.Request) (rpc.Data, error) {
-	return r.List("SELECT "+meetingFields+` FROM meeting_requests WHERE (user_id=$1 OR $2)
-    AND ($3='' OR status=$3) AND ($4='' OR animal_id=nullif($4,'')::bigint)`, r.UserID(), r.Admin(), r.Get("status"), r.Get("animal_id"))
-}
-
-const meetingFields = "id,user_id,animal_id,preferred_at,scheduled_at,comment,status,created_at"
-
-func meeting(r *service.Request) (rpc.Data, error) {
-	return r.One("SELECT "+meetingFields+" FROM meeting_requests WHERE id=$1 AND (user_id=$2 OR $3)", r.ID, r.UserID(), r.Admin())
-}
 func meetingEvent(uid, id, status, when string) []rpc.Data {
 	label := map[string]string{"pending": "принята к рассмотрению", "approved": "одобрена", "completed": "завершена", "cancelled": "отменена", "rejected": "отклонена"}[status]
 	message := "Заявка на знакомство с питомцем № " + id + " " + label + "."
@@ -60,7 +49,7 @@ func editMeeting(r *service.Request) (rpc.Data, error) {
 		if when != "" && to == "" {
 			to = "approved"
 		}
-		if !(from == "pending" && (to == "approved" || to == "rejected") || from == "approved" && (to == "completed" || to == "approved")) {
+		if !canReview(from, to) {
 			return nil, service.Conflict()
 		}
 		if to == "approved" {
@@ -87,11 +76,10 @@ func editMeeting(r *service.Request) (rpc.Data, error) {
 				return nil, service.Invalid("preferred_at")
 			}
 		}
-		return r.One(`UPDATE meeting_requests SET comment=coalesce($2,comment),preferred_at=coalesce($3,preferred_at)
-   WHERE id=$1 AND status='pending' RETURNING `+meetingFields, r.ID, r.Input["comment"], r.Input["preferred_at"])
+		return updatePreferences(r)
 	}
-	result, err := r.One(`UPDATE meeting_requests SET status=$2,scheduled_at=coalesce(nullif($3,'')::timestamptz,scheduled_at),events=events||$4::jsonb
-  WHERE id=$1 AND status=$5 RETURNING `+meetingFields, r.ID, to, when, meetingEvent(service.Text(m, "user_id"), service.Text(m, "animal_id"), to, when), from)
+	change := statusChange{From: from, To: to, ScheduledAt: when}
+	result, err := transition(r, change, meetingEvent(service.Text(m, "user_id"), service.Text(m, "animal_id"), to, when))
 	if err != nil && rpc.Public(err).Status == 404 {
 		return nil, service.Conflict()
 	}

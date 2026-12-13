@@ -56,7 +56,7 @@ export async function show(root,user,path) {
 }
 
 async function detail(root,user,id){
-  const a=await api("animals/"+id);
+  const a=await api("animals/"+id+"/details");
   document.title=a.name+" — PickMe2";
   root.innerHTML=`<a class="catalog-back" href="/">← Каталог</a><section class="animal-detail">
    ${media(a,true)}<div class="animal-detail-content"><h1>${esc(a.name)}</h1>
@@ -66,6 +66,7 @@ async function detail(root,user,id){
    <div class="actions">${user?button("Изменить","edit")+button("Удалить фото","removePhoto")+
     (user.role==="admin"?button("В архив","archive"):""):'<a href="/login">Войдите для записи на знакомство</a>'}</div>
    </div></section><div id="sections" class="stack"></div>`;
+  if(user) (await import("./medical.js")).medical($("#sections"),user,a);
   const warning=sessionStorage.getItem("uploadWarning");
   if(warning){sessionStorage.removeItem("uploadWarning");errorBox(new Error(warning));}
   actions(root,{

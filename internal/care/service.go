@@ -13,24 +13,14 @@ func createCareTask(r *service.Request) (rpc.Data, error) {
 	if !service.Length(r.Get("title"), 1, 200) {
 		return nil, service.Invalid("title")
 	}
-	return r.One("INSERT INTO care_tasks(animal_id,title,description,due_at,created_by) VALUES($1,$2,$3,$4,$5) RETURNING *", r.ID, r.Get("title"), r.Input["description"], r.Input["due_at"], r.UserID())
+	return insertTask(r)
 }
 
 func listCareTasks(r *service.Request) (rpc.Data, error) {
 	if err := animalclient.Check(r, r.ID, false); err != nil {
 		return nil, err
 	}
-	filter := ""
-	switch r.Get("completed") {
-	case "true":
-		filter = " AND completed_at IS NOT NULL"
-	case "false":
-		filter = " AND completed_at IS NULL"
-	case "":
-	default:
-		return nil, service.Invalid("completed")
-	}
-	return r.List("SELECT * FROM care_tasks WHERE animal_id=$1 AND deleted_at IS NULL"+filter, r.ID)
+	return queryTasks(r)
 }
 
 func updateCareTask(r *service.Request) (rpc.Data, error) {
@@ -40,10 +30,9 @@ func updateCareTask(r *service.Request) (rpc.Data, error) {
 	if _, ok := r.Input["title"]; ok && !service.Length(r.Get("title"), 1, 200) {
 		return nil, service.Invalid("title")
 	}
-	_, due := r.Input["due_at"]
-	return r.One(`UPDATE care_tasks SET title=coalesce($2,title),description=coalesce($3,description),
-   due_at=CASE WHEN $4 THEN $5 ELSE due_at END,updated_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING *`,
-		r.ID, r.Input["title"], r.Input["description"], due, r.Input["due_at"])
+	due, changeDue := r.Input["due_at"]
+	patch := taskPatch{Title: r.Input["title"], Description: r.Input["description"], ChangeDue: changeDue, DueAt: due}
+	return editTask(r, patch)
 }
 
 func deleteCareTask(r *service.Request) (rpc.Data, error) {
@@ -54,11 +43,11 @@ func deleteCareTask(r *service.Request) (rpc.Data, error) {
 	if t["created_by"] != r.UserID() && !r.Admin() {
 		return nil, service.Denied()
 	}
-	return nil, r.Exec("UPDATE care_tasks SET deleted_at=now() WHERE id=$1", r.ID)
+	return nil, hideTask(r)
 }
 
 func task(r *service.Request) (rpc.Data, error) {
-	t, err := r.One("SELECT * FROM care_tasks WHERE id=$1 AND deleted_at IS NULL", r.ID)
+	t, err := findTask(r)
 	if err != nil {
 		return nil, err
 	}
@@ -70,9 +59,7 @@ func completeCareTask(r *service.Request) (rpc.Data, error) {
 		return nil, err
 	}
 	// Конкурирующие отметки не меняют первого исполнителя и время выполнения.
-	return r.One(`UPDATE care_tasks SET completed_at=coalesce(completed_at,now()),
-    completed_by=coalesce(completed_by,$2),updated_at=CASE WHEN completed_at IS NULL THEN now() ELSE updated_at END
-    WHERE id=$1 AND deleted_at IS NULL RETURNING *`, r.ID, r.UserID())
+	return markComplete(r)
 }
 
 func reopenCareTask(r *service.Request) (rpc.Data, error) {
@@ -86,6 +73,5 @@ func reopenCareTask(r *service.Request) (rpc.Data, error) {
 	if t["completed_by"] != r.UserID() && !r.Admin() {
 		return nil, service.Denied()
 	}
-	return nil, r.Exec(`UPDATE care_tasks SET completed_by=NULL,completed_at=NULL,updated_at=now()
-    WHERE id=$1 AND deleted_at IS NULL AND (completed_by=$2 OR $3)`, r.ID, r.UserID(), r.Admin())
+	return nil, clearCompletion(r)
 }

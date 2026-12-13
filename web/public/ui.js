@@ -84,6 +84,8 @@ export function actions(root, handlers) {
     if (!target || target.disabled) return;
     const [key,id] = target.dataset.action.split(":");
     if (!Object.hasOwn(handlers,key)) return;
+    // У вложенных разделов карточки есть собственные команды редактирования.
+    e.stopPropagation();
     target.disabled = true;
     try { await handlers[key](id,target); }
     catch (err) { errorBox(err,root); }

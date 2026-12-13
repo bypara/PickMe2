@@ -120,24 +120,39 @@ docker compose exec postgres psql -U postgres -d users_db -c "UPDATE users SET r
 
 Nginx отдаёт сайт и направляет запросы API в Gateway. Gateway переводит HTTP-запросы в вызовы gRPC, собирает ответы сервисов и не имеет своей БД. Сервисы обмениваются идентификаторами и вызывают друг друга по gRPC. Каждый сервис читает и изменяет только свои данные. Между базами нет внешних ключей, JOIN и общих транзакций.
 
+### Где искать код
+
+Имена сервисов в таблице ниже ведут в их Go-пакеты. [Точка входа](cmd/service/main.go) получает имя контейнерного сервиса из Compose и выбирает его функцию регистрации в [cmd/service/modules.go](cmd/service/modules.go). Каждый процесс регистрирует собственные методы и фоновые задачи.
+
+| Файл в пакете | Ответственность |
+| --- | --- |
+| `handler.go` | Связывает методы Protobuf с обработчиками, задаёт права доступа и подключает фоновые задачи |
+| `service.go` | Проверяет входные данные и права на объект, выполняет бизнес-правила и вызывает соседние сервисы |
+| `model.go` | Описывает внутренние типы данных для операций сервиса |
+| `repository.go` | Выполняет запросы PostgreSQL и операции Redis |
+
+Например, для добавления записи в медкнижку [Gateway](internal/gateway/routes.go) выбирает `CreateMedicalRecord`. [Регистрация Medical](internal/medical/handler.go) разрешает вызов авторизованным пользователям. [Обработчик](internal/medical/service.go) проверяет питомца и даты, собирает [медицинскую запись](internal/medical/model.go) и передаёт её в [репозиторий](internal/medical/repository.go) вместе с ID автора из сессии.
+
+Общий код проверки доступа, вызовов gRPC и работы с хранилищами находится в [internal/service](internal/service). Доставкой событий занимается [internal/outbox](internal/outbox). Фоновые задачи расписания находятся в [shifts/workers.go](internal/shifts/workers.go), отправка через Resend — в [email/delivery.go](internal/email/delivery.go). Миграции каждого сервиса лежат в [internal/storage/migrations](internal/storage/migrations).
+
 ### Сервисы и данные
 
 Для локальной разработки достаточно одного экземпляра PostgreSQL с **11 базами и 12 основными таблицами**. У Medical две таблицы, а Sessions использует только Redis. У каждого сервиса с PostgreSQL свои миграции Goose.
 
 | Сервис | Ответственность | Хранилище |
 | --- | --- | --- |
-| Users | Профиль, хеш пароля, роли, блокировка, настройки напоминаний | `users_db.users` |
-| Sessions | Вход, проверка и отзыв сессий, выход | Redis, ключи `sessions:*` |
-| Verification | Подтверждение почты и входа, смена адреса, смена и восстановление пароля | `verification_db.auth_challenges` и ключи Redis `verification:*` |
-| Animals | Каталог, статусы, поиск и архив питомцев | `animals_db.animals` |
-| Photos | Загрузка, выдача, замена и удаление фото | `photos_db.animal_photos` |
-| Medical | Паспорт питомца и история процедур | `medical_db.animal_medical_profiles` и `medical_db.medical_records` |
-| Care | Задачи по уходу, сроки и отметки выполнения | `care_db.care_tasks` |
-| Meetings | Заявки на знакомство, время встречи и статусы | `meetings_db.meeting_requests` |
-| Shifts | Расписание, явка, пропуски и исправления отметок | `shifts_db.volunteer_shifts` |
-| Time Balance | Баланс минут и история начислений по сменам | `balance_db.work_time_adjustments` |
-| Notifications | Личные уведомления на сайте и счётчик непрочитанных | `notifications_db.notifications` |
-| Email | Очередь писем, отправка через Resend и повторные попытки | `email_db.email_messages` |
+| [Users](internal/users) | Профиль, хеш пароля, роли, блокировка, настройки напоминаний | `users_db.users` |
+| [Sessions](internal/sessions) | Вход, проверка и отзыв сессий, выход | Redis, ключи `sessions:*` |
+| [Verification](internal/verification) | Подтверждение почты и входа, смена адреса, смена и восстановление пароля | `verification_db.auth_challenges` и ключи Redis `verification:*` |
+| [Animals](internal/animals) | Каталог, статусы, поиск и архив питомцев | `animals_db.animals` |
+| [Photos](internal/photos) | Загрузка, выдача, замена и удаление фото | `photos_db.animal_photos` |
+| [Medical](internal/medical) | Паспорт питомца и история процедур | `medical_db.animal_medical_profiles` и `medical_db.medical_records` |
+| [Care](internal/care) | Задачи по уходу, сроки и отметки выполнения | `care_db.care_tasks` |
+| [Meetings](internal/meetings) | Заявки на знакомство, время встречи и статусы | `meetings_db.meeting_requests` |
+| [Shifts](internal/shifts) | Расписание, явка, пропуски и исправления отметок | `shifts_db.volunteer_shifts` |
+| [Time Balance](internal/balance) | Баланс минут и история начислений по сменам | `balance_db.work_time_adjustments` |
+| [Notifications](internal/notifications) | Личные уведомления на сайте и счётчик непрочитанных | `notifications_db.notifications` |
+| [Email](internal/email) | Очередь писем, отправка через Resend и повторные попытки | `email_db.email_messages` |
 
 ### Стек
 

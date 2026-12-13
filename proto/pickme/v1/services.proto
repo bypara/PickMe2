@@ -1,0 +1,137 @@
+syntax = "proto3";
+
+package pickme.v1;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/bypara/PickMe2/internal/gen/pickme/v1;pickmev1";
+
+// Идентификатор ресурса и файл передаются отдельно от полей формы.
+// Сессию и привязку к браузеру передаём только через metadata.
+message Request {
+  string id = 1;
+  google.protobuf.Struct fields = 2;
+  bytes photo = 3;
+}
+
+message Response {
+  google.protobuf.Struct data = 1;
+  bytes photo = 2;
+  string content_type = 3;
+}
+
+service UsersService {
+  rpc Register(Request) returns (Response);
+  rpc GetUser(Request) returns (Response);
+  rpc ListUsers(Request) returns (Response);
+  rpc UpdateUser(Request) returns (Response);
+  rpc DeactivateUser(Request) returns (Response);
+  rpc CheckCredentials(Request) returns (Response);
+  rpc GetAccessContext(Request) returns (Response);
+  rpc FindAccount(Request) returns (Response);
+  rpc MarkEmailVerified(Request) returns (Response);
+  rpc ChangePassword(Request) returns (Response);
+  rpc ChangeEmail(Request) returns (Response);
+}
+
+service SessionsService {
+  rpc Login(Request) returns (Response);
+  rpc ValidateSession(Request) returns (Response);
+  rpc Logout(Request) returns (Response);
+  rpc CreateVerifiedSession(Request) returns (Response);
+}
+
+service VerificationService {
+  rpc BeginEmailVerification(Request) returns (Response);
+  rpc ConfirmEmailVerification(Request) returns (Response);
+  rpc ConfirmLogin(Request) returns (Response);
+  rpc BeginPasswordChange(Request) returns (Response);
+  rpc ConfirmPasswordChange(Request) returns (Response);
+  rpc BeginPasswordReset(Request) returns (Response);
+  rpc ConfirmPasswordReset(Request) returns (Response);
+  rpc BeginEmailChange(Request) returns (Response);
+  rpc ConfirmCurrentEmail(Request) returns (Response);
+  rpc ConfirmNewEmail(Request) returns (Response);
+  rpc ResendCode(Request) returns (Response);
+  rpc BeginLogin(Request) returns (Response);
+  rpc StartRegistration(Request) returns (Response);
+}
+
+service AnimalsService {
+  rpc CreateAnimal(Request) returns (Response);
+  rpc ListAnimals(Request) returns (Response);
+  rpc GetAnimal(Request) returns (Response);
+  rpc UpdateAnimal(Request) returns (Response);
+  rpc ArchiveAnimal(Request) returns (Response);
+  rpc CheckAnimal(Request) returns (Response);
+}
+
+service PhotosService {
+  rpc CreatePhoto(Request) returns (Response);
+  rpc ReplacePhoto(Request) returns (Response);
+  rpc GetPhoto(Request) returns (Response);
+  rpc DeletePhoto(Request) returns (Response);
+}
+
+service MedicalService {
+  rpc PutProfile(Request) returns (Response);
+  rpc GetMedicalBook(Request) returns (Response);
+  rpc CreateMedicalRecord(Request) returns (Response);
+  rpc ListMedicalRecords(Request) returns (Response);
+  rpc GetMedicalRecord(Request) returns (Response);
+  rpc UpdateMedicalRecord(Request) returns (Response);
+  rpc DeleteMedicalRecord(Request) returns (Response);
+  rpc HasMedicalBook(Request) returns (Response);
+}
+
+service CareService {
+  rpc CreateCareTask(Request) returns (Response);
+  rpc ListCareTasks(Request) returns (Response);
+  rpc GetCareTask(Request) returns (Response);
+  rpc UpdateCareTask(Request) returns (Response);
+  rpc CompleteCareTask(Request) returns (Response);
+  rpc ReopenCareTask(Request) returns (Response);
+  rpc DeleteCareTask(Request) returns (Response);
+}
+
+service MeetingsService {
+  rpc CreateMeetingRequest(Request) returns (Response);
+  rpc ListMeetingRequests(Request) returns (Response);
+  rpc GetMeetingRequest(Request) returns (Response);
+  rpc UpdateMeetingRequest(Request) returns (Response);
+  rpc CancelMeetingRequest(Request) returns (Response);
+}
+
+service ShiftsService {
+  rpc CreateShift(Request) returns (Response);
+  rpc ListShifts(Request) returns (Response);
+  rpc GetShift(Request) returns (Response);
+  rpc UpdateShift(Request) returns (Response);
+  rpc CancelShift(Request) returns (Response);
+  rpc CheckIn(Request) returns (Response);
+  rpc CheckOut(Request) returns (Response);
+  rpc GetAttendanceNotices(Request) returns (Response);
+}
+
+service BalanceService {
+  rpc GetTimeBalance(Request) returns (Response);
+  rpc ListTimeAdjustments(Request) returns (Response);
+  rpc RecordShiftResult(Request) returns (Response);
+}
+
+service NotificationsService {
+  rpc ListNotifications(Request) returns (Response);
+  rpc GetNotification(Request) returns (Response);
+  rpc GetUnreadCount(Request) returns (Response);
+  rpc MarkNotificationRead(Request) returns (Response);
+  rpc MarkAllNotificationsRead(Request) returns (Response);
+  rpc HideNotification(Request) returns (Response);
+  rpc CreateNotification(Request) returns (Response);
+}
+
+service EmailService {
+  rpc ListEmailMessages(Request) returns (Response);
+  rpc RetryEmail(Request) returns (Response);
+  rpc EnqueueEmail(Request) returns (Response);
+  rpc GetDeliveryStatus(Request) returns (Response);
+}

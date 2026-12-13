@@ -29,6 +29,16 @@ docker compose down
 
 Последняя команда останавливает окружение и сохраняет тома PostgreSQL и Redis. Для локальной проверки кода с Go 1.26 или новее выполните `go test ./...` и `go vet ./...`.
 
+### Генерация контрактов
+
+В `proto/pickme/v1` перечислены внутренние gRPC-методы. Готовый Go-код хранится в `internal/gen`. После изменения контрактов запустите в корне проекта следующие команды.
+
+```sh
+docker build -t pickme2-buf -f deploy/tools/Dockerfile deploy/tools
+docker run --rm -v "${PWD}:/workspace" pickme2-buf lint
+docker run --rm -v "${PWD}:/workspace" pickme2-buf generate
+```
+
 ## Роли и доступ
 
 | Кто | Что доступно |

@@ -67,6 +67,7 @@ async function detail(root,user,id){
     (user.role==="admin"?button("В архив","archive"):""):'<a href="/login">Войдите для записи на знакомство</a>'}</div>
    </div></section><div id="sections" class="stack"></div>`;
   if(user) (await import("./medical.js")).medical($("#sections"),user,a);
+  if(user) await (await import("./care.js")).care($("#sections"),user,a);
   const warning=sessionStorage.getItem("uploadWarning");
   if(warning){sessionStorage.removeItem("uploadWarning");errorBox(new Error(warning));}
   actions(root,{

@@ -32,3 +32,26 @@ func TestHandlersMatchProtobuf(t *testing.T) {
 		})
 	}
 }
+
+// TestSensitiveRoutes ограничивает права на операции, меняющие чужие данные или состояние аккаунта.
+func TestSensitiveRoutes(t *testing.T) {
+	for _, tc := range []struct{ module, method, access string }{
+		{"users", "ChangePassword", "verification"},
+		{"users", "DeactivateUser", "admin"},
+		{"sessions", "CreateVerifiedSession", "verification"},
+		{"animals", "ArchiveAnimal", "admin"},
+		{"medical", "CreateMedicalRecord", "member"},
+		{"medical", "UpdateMedicalRecord", "admin"},
+		{"medical", "DeleteMedicalRecord", "admin"},
+		{"shifts", "CreateShift", "admin"},
+		{"shifts", "CheckIn", "member"},
+		{"balance", "RecordShiftResult", "shifts"},
+		{"email", "RetryEmail", "admin"},
+	} {
+		t.Run(tc.module+"/"+tc.method, func(t *testing.T) {
+			var m service.Module
+			modules[tc.module](&m)
+			require.Equal(t, tc.access, m.Methods()[tc.method])
+		})
+	}
+}

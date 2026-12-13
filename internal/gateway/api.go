@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bypara/PickMe2/internal/rpc"
+	"github.com/go-playground/validator/v10"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/metadata"
 )
@@ -133,6 +134,21 @@ func (a api) dispatch(ctx context.Context, route route, id string, in object, ph
 	return a.clients.Call(ctx, route.service, route.rpc, id, in, photo)
 }
 
+var validate = validator.New()
+
+var rules = map[string]string{
+	"user_id":          "number,gt=0,max=19",
+	"role":             "oneof=volunteer admin",
+	"code":             "len=6,number",
+	"microchip_number": "omitempty,len=15,number",
+	"sex":              "oneof=male female unknown",
+	"owner_status":     "oneof=private shelter unknown",
+	"record_type":      "oneof=vaccination parasite_treatment note",
+	"comment":          "max=2000",
+	"notes":            "max=4000",
+	"reason":           "max=1000",
+}
+
 func readInput(w http.ResponseWriter, r *http.Request, route route) (object, []byte, error) {
 	bad := rpc.Fail(400, "Проверьте формат запроса.")
 	large := rpc.Fail(413, "Превышен размер файла или формы.")
@@ -197,11 +213,23 @@ func readInput(w http.ResponseWriter, r *http.Request, route route) (object, []b
 		if token[0] == '!' && (!ok || value == nil || value == "") {
 			problem.Fields[key] = "Заполните поле."
 		}
+		if ok && value == nil && schema(key)["nullable"] != true {
+			problem.Fields[key] = "Значение не может быть пустым."
+		}
 		if ok && value != nil {
 			_, isBool := value.(bool)
 			_, isString := value.(string)
 			if (schema(key)["type"] == "boolean" && !isBool) || (schema(key)["type"] == "string" && !isString) {
 				problem.Fields[key] = "Неверный тип."
+			} else if str, ok := value.(string); ok {
+				if rule := rules[key]; rule != "" && validate.Var(str, rule) != nil {
+					problem.Fields[key] = "Проверьте значение."
+				}
+				if schema(key)["format"] == "date-time" {
+					if _, err := time.Parse(time.RFC3339, str); err != nil {
+						problem.Fields[key] = "Укажите дату и время с часовым поясом."
+					}
+				}
 			}
 		}
 	}

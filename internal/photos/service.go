@@ -32,18 +32,14 @@ func photo(r *service.Request) (rpc.Data, error) {
 	}
 	switch r.Method {
 	case "GetPhoto":
-		return r.One("SELECT content_type AS _mime,data AS _photo FROM animal_photos WHERE animal_id=$1", r.ID)
+		return loadPhoto(r)
 	case "DeletePhoto":
-		_, err := r.DB.Exec(r, "DELETE FROM animal_photos WHERE animal_id=$1", r.ID)
+		err := deletePhoto(r)
 		return nil, err
 	}
 	mime, err := verifyPhoto(r.Photo)
 	if err != nil {
 		return nil, err
 	}
-	sql := "INSERT INTO animal_photos(animal_id,content_type,data) VALUES($1,$2,$3)"
-	if r.Method == "ReplacePhoto" {
-		sql = "UPDATE animal_photos SET content_type=$2,data=$3 WHERE animal_id=$1"
-	}
-	return r.One(sql+" RETURNING animal_id,content_type", r.ID, mime, r.Photo)
+	return storePhoto(r, imageFile{ContentType: mime, Content: r.Photo}, r.Method == "ReplacePhoto")
 }

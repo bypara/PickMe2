@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bypara/PickMe2/internal/rpc"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -100,6 +101,35 @@ func (a api) serve(w http.ResponseWriter, r *http.Request, route route) error {
 }
 
 func (a api) dispatch(ctx context.Context, route route, id string, in object, photo []byte, signed bool) (object, error) {
+	if route.rpc == "AnimalDetails" {
+		pet, err := a.clients.Call(ctx, "animals", "GetAnimal", id, nil, nil)
+		if err != nil || !signed {
+			return pet, err
+		}
+		if _, err = a.clients.Call(ctx, "sessions", "ValidateSession", "", nil, nil); err != nil {
+			if rpc.Public(err).Status == 401 {
+				return pet, nil
+			}
+			return nil, err
+		}
+		// Отказ одного раздела не прерывает загрузку другого.
+		var group errgroup.Group
+		var book, tasks object
+		group.Go(func() error {
+			var err error
+			book, err = a.clients.Call(ctx, "medical", "GetMedicalBook", id, nil, nil)
+			return err
+		})
+		group.Go(func() error {
+			var err error
+			tasks, err = a.clients.Call(ctx, "care", "ListCareTasks", id, nil, nil)
+			return err
+		})
+		_ = group.Wait()
+		pet["medical_book"] = book
+		pet["care_tasks"] = tasks
+		return pet, nil
+	}
 	return a.clients.Call(ctx, route.service, route.rpc, id, in, photo)
 }
 

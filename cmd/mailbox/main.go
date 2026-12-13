@@ -1,0 +1,57 @@
+// Команда mailbox имитирует HTTP API почты только в отдельном локальном окружении.
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+)
+
+type letter struct {
+	To      []string  `json:"to"`
+	Text    string    `json:"text"`
+	Subject string    `json:"subject"`
+	Expiry  time.Time `json:"-"`
+}
+
+func main() {
+	var mu sync.Mutex
+	box := map[string]letter{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /emails", func(w http.ResponseWriter, r *http.Request) {
+		var m letter
+		if r.Header.Get("Authorization") != "Bearer local" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536)).Decode(&m) != nil || len(m.To) != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		m.Expiry = time.Now().Add(10 * time.Minute)
+		box[m.To[0]] = m
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": rand.Text()})
+	})
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		// Только тестовые адреса и контур без ключа Resend.
+		if r.Host != "localhost:8025" && r.Host != "127.0.0.1:8025" {
+			w.WriteHeader(403)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		for key, m := range box {
+			if time.Now().After(m.Expiry) {
+				delete(box, key)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(box)
+	})
+	srv := http.Server{Addr: ":8025", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	if err := srv.ListenAndServe(); err != nil {
+		panic(err)
+	}
+}

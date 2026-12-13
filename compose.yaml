@@ -10,6 +10,8 @@ x-service: &service
   image: ${COMPOSE_PROJECT_NAME}-local:dev
   pull_policy: never
   depends_on:
+    identity:
+      condition: service_completed_successfully
     postgres:
       condition: service_healthy
 
@@ -18,6 +20,27 @@ x-postgres: &pg
   PGSSLMODE: disable
 
 services:
+  identity:
+    image: ${COMPOSE_PROJECT_NAME}-local:dev
+    pull_policy: never
+    user: "0:0"
+    command: ["identity"]
+    network_mode: none
+    volumes:
+      - gateway_identity:/keys/gateway
+      - users_identity:/keys/users
+      - sessions_identity:/keys/sessions
+      - verification_identity:/keys/verification
+      - animals_identity:/keys/animals
+      - photos_identity:/keys/photos
+      - medical_identity:/keys/medical
+      - care_identity:/keys/care
+      - meetings_identity:/keys/meetings
+      - shifts_identity:/keys/shifts
+      - balance_identity:/keys/balance
+      - notifications_identity:/keys/notifications
+      - email_identity:/keys/email
+
   postgres:
     image: postgres:17.12-alpine
     environment:
@@ -55,6 +78,8 @@ services:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$SESSIONS_REDIS_PASSWORD" redis-cli --user sessions ping | grep -qx PONG']
 
   gateway:
+    volumes:
+      - gateway_identity:/identity:ro
     image: ${COMPOSE_PROJECT_NAME}-local:dev
     build: .
     # Начинаем опрос после запуска сервисов, когда их DNS-имена уже доступны.
@@ -76,6 +101,8 @@ services:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/ready"]
 
   users:
+    volumes:
+      - users_identity:/identity:ro
     <<: *service
     command: ["service", "users"]
     environment:
@@ -85,16 +112,22 @@ services:
       PGPASSWORD: "${USERS_DB_PASSWORD:-local-users-db-password}"
 
   sessions:
+    volumes:
+      - sessions_identity:/identity:ro
     <<: *service
     command: ["service", "sessions"]
     environment:
       REDIS_ADDR: redis:6379
       REDIS_PASSWORD: "${SESSIONS_REDIS_PASSWORD:-local-sessions-redis-password}"
     depends_on:
+      identity:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 
   verification:
+    volumes:
+      - verification_identity:/identity:ro
     <<: *service
     command: ["service", "verification"]
     environment:
@@ -105,12 +138,16 @@ services:
       REDIS_ADDR: redis:6379
       REDIS_PASSWORD: "${VERIFICATION_REDIS_PASSWORD:-local-verification-redis-password}"
     depends_on:
+      identity:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
   animals:
+    volumes:
+      - animals_identity:/identity:ro
     <<: *service
     command: ["service", "animals"]
     environment:
@@ -120,6 +157,8 @@ services:
       PGPASSWORD: "${ANIMALS_DB_PASSWORD:-local-animals-db-password}"
 
   photos:
+    volumes:
+      - photos_identity:/identity:ro
     <<: *service
     command: ["service", "photos"]
     environment:
@@ -129,6 +168,8 @@ services:
       PGPASSWORD: "${PHOTOS_DB_PASSWORD:-local-photos-db-password}"
 
   medical:
+    volumes:
+      - medical_identity:/identity:ro
     <<: *service
     command: ["service", "medical"]
     environment:
@@ -138,6 +179,8 @@ services:
       PGPASSWORD: "${MEDICAL_DB_PASSWORD:-local-medical-db-password}"
 
   care:
+    volumes:
+      - care_identity:/identity:ro
     <<: *service
     command: ["service", "care"]
     environment:
@@ -147,6 +190,8 @@ services:
       PGPASSWORD: "${CARE_DB_PASSWORD:-local-care-db-password}"
 
   meetings:
+    volumes:
+      - meetings_identity:/identity:ro
     <<: *service
     command: ["service", "meetings"]
     environment:
@@ -156,6 +201,8 @@ services:
       PGPASSWORD: "${MEETINGS_DB_PASSWORD:-local-meetings-db-password}"
 
   shifts:
+    volumes:
+      - shifts_identity:/identity:ro
     <<: *service
     command: ["service", "shifts"]
     environment:
@@ -165,6 +212,8 @@ services:
       PGPASSWORD: "${SHIFTS_DB_PASSWORD:-local-shifts-db-password}"
 
   balance:
+    volumes:
+      - balance_identity:/identity:ro
     <<: *service
     command: ["service", "balance"]
     environment:
@@ -174,6 +223,8 @@ services:
       PGPASSWORD: "${BALANCE_DB_PASSWORD:-local-balance-db-password}"
 
   notifications:
+    volumes:
+      - notifications_identity:/identity:ro
     <<: *service
     command: ["service", "notifications"]
     environment:
@@ -183,6 +234,8 @@ services:
       PGPASSWORD: "${NOTIFICATIONS_DB_PASSWORD:-local-notifications-db-password}"
 
   email:
+    volumes:
+      - email_identity:/identity:ro
     <<: *service
     command: ["service", "email"]
     environment:
@@ -209,3 +262,16 @@ services:
 volumes:
   pgdata:
   redisdata:
+  gateway_identity:
+  users_identity:
+  sessions_identity:
+  verification_identity:
+  animals_identity:
+  photos_identity:
+  medical_identity:
+  care_identity:
+  meetings_identity:
+  shifts_identity:
+  balance_identity:
+  notifications_identity:
+  email_identity:

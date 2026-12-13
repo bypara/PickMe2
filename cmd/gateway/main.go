@@ -11,8 +11,6 @@ import (
 
 	"github.com/bypara/PickMe2/internal/gateway"
 	"github.com/bypara/PickMe2/internal/platform"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 	pb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -26,10 +24,13 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+	tlsConfig, err := platform.Identity()
+	if err != nil {
+		return err
+	}
 	clients := make(map[string]pb.HealthClient)
 	for _, name := range platform.Services {
-		// Незашифрованный транспорт предназначен только для локальной сети Compose.
-		conn, err := grpc.NewClient(name+":9090", grpc.WithTransportCredentials(insecure.NewCredentials()))
+		conn, err := platform.Dial(tlsConfig, name)
 		if err != nil {
 			return err
 		}

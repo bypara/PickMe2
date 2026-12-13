@@ -17,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	pb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 )
@@ -65,7 +66,11 @@ func run(ctx context.Context, name string) error {
 	if err != nil {
 		return fmt.Errorf("gRPC: %w", err)
 	}
-	srv := grpc.NewServer()
+	tlsConfig, err := platform.Identity()
+	if err != nil {
+		return err
+	}
+	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsConfig)), grpc.MaxRecvMsgSize(platform.MaxRPC))
 	pb.RegisterHealthServer(srv, checks)
 	go func() {
 		<-ctx.Done()

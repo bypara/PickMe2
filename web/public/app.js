@@ -15,7 +15,7 @@ async function start() {
     $("[data-action=logout]").onclick=async () => {
       try { await api("logout","POST"); location.assign("/"); } catch (e) { errorBox(e); }
     };
-    const tabs={notifications:"Уведомления",profile:"Профиль","":"Каталог"};
+    const tabs={...(user.role==="admin"?{admin:"Управление"}:{}),notifications:"Уведомления",profile:"Профиль","":"Каталог"};
     $(".tabs").innerHTML=Object.entries(tabs).map(([url,label])=>`<a href="/${url}" ${url===path?'aria-current="page"':""}>${label}</a>`).join("");
   }
   if(user) api("me/notifications/unread-count").then(({count})=>{
@@ -23,6 +23,7 @@ async function start() {
   }).catch(()=>{});
   if(path==="profile"){if(!user)return location.assign("/login");return (await import("./profile.js")).show(root,user);}
   if(path==="notifications"){if(!user)return location.assign("/login");return (await import("./notifications.js")).show(root,user);}
+  if(path==="admin"){if(!user)return location.assign("/login");return (await import("./admin.js")).show(root,user);}
   root.innerHTML="<h1>Животные</h1><p>Готовим каталог питомцев.</p>";
 }
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/bypara/PickMe2/internal/platform"
+	"github.com/bypara/PickMe2/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
@@ -36,6 +37,9 @@ func main() {
 func run(ctx context.Context, name string) error {
 	checks := &healthServer{name: name}
 	if name != "sessions" {
+		if err := storage.Migrate(ctx, name); err != nil {
+			return err
+		}
 		// У каждого процесса только свой набор PG* из Compose.
 		cfg, err := pgxpool.ParseConfig("")
 		if err != nil {

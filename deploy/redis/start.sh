@@ -6,7 +6,9 @@ umask 077
 # После перезапуска прежний файл принадлежит redis. В /tmp его нельзя
 # перезаписать через перенаправление от root, поэтому заменяем файл целиком.
 acl="$(mktemp /tmp/pickme.XXXXXX)"
-printf 'user default off\n' > "$acl"
+# Redis 7 проверяет ACL default при восстановлении транзакций из AOF.
+# Вход отключён. В начале первой транзакции Redis сам добавляет SELECT 0.
+printf 'user default off resetpass ~sessions:* ~verification:* +select +set +del +incr +pexpireat\n' > "$acl"
 for user in sessions verification; do
     case "$user" in
         sessions) password="$SESSIONS_REDIS_PASSWORD" ;;

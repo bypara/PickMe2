@@ -1,0 +1,95 @@
+// Команда service запускает один gRPC-сервис по имени из Compose.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/bypara/PickMe2/internal/platform"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	pb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/status"
+)
+
+func main() {
+	if len(os.Args) != 2 || !slices.Contains(platform.Services, os.Args[1]) {
+		slog.Error("ожидается имя сервиса", "services", platform.Services)
+		os.Exit(2)
+	}
+	ctx, stop := platform.ShutdownContext()
+	defer stop()
+	if err := run(ctx, os.Args[1]); err != nil {
+		slog.Error("ошибка запуска", "service", os.Args[1], "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, name string) error {
+	checks := &healthServer{name: name}
+	if name != "sessions" {
+		// У каждого процесса только свой набор PG* из Compose.
+		cfg, err := pgxpool.ParseConfig("")
+		if err != nil {
+			return errors.New("проверьте параметры PostgreSQL")
+		}
+		cfg.MaxConns = 5
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			return errors.New("не удалось создать пул PostgreSQL")
+		}
+		defer pool.Close()
+		checks.probes = append(checks.probes, pool.Ping)
+	}
+	if name == "sessions" || name == "verification" {
+		client := redis.NewClient(&redis.Options{
+			Addr: os.Getenv("REDIS_ADDR"), Username: name, Password: os.Getenv("REDIS_PASSWORD"),
+			DisableIdentity: true,
+		})
+		defer client.Close()
+		checks.probes = append(checks.probes, func(ctx context.Context) error { return client.Ping(ctx).Err() })
+	}
+	ln, err := net.Listen("tcp", ":9090")
+	if err != nil {
+		return fmt.Errorf("gRPC: %w", err)
+	}
+	srv := grpc.NewServer()
+	pb.RegisterHealthServer(srv, checks)
+	go func() {
+		<-ctx.Done()
+		timer := time.AfterFunc(5*time.Second, srv.Stop)
+		defer timer.Stop()
+		srv.GracefulStop()
+	}()
+	slog.Info("gRPC запущен", "service", name, "addr", ln.Addr().String())
+	return srv.Serve(ln)
+}
+
+type healthServer struct {
+	pb.UnimplementedHealthServer
+	name   string
+	probes []func(context.Context) error
+}
+
+// Check проверяет текущее соединение со всеми хранилищами данного сервиса.
+func (h *healthServer) Check(ctx context.Context, req *pb.HealthCheckRequest) (*pb.HealthCheckResponse, error) {
+	if req.Service != "" && req.Service != h.name {
+		return nil, status.Error(codes.NotFound, "unknown service")
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	for _, ping := range h.probes {
+		if err := ping(ctx); err != nil {
+			return &pb.HealthCheckResponse{Status: pb.HealthCheckResponse_NOT_SERVING}, nil
+		}
+	}
+	return &pb.HealthCheckResponse{Status: pb.HealthCheckResponse_SERVING}, nil
+}

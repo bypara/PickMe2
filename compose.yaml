@@ -1,0 +1,211 @@
+name: pickme2
+
+x-check: &check
+  interval: 5s
+  timeout: 4s
+  retries: 12
+  start_period: 10s
+
+x-service: &service
+  image: ${COMPOSE_PROJECT_NAME}-local:dev
+  pull_policy: never
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-postgres: &pg
+  PGHOST: postgres
+  PGSSLMODE: disable
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-local-postgres-password}"
+      USERS_DB_PASSWORD: "${USERS_DB_PASSWORD:-local-users-db-password}"
+      VERIFICATION_DB_PASSWORD: "${VERIFICATION_DB_PASSWORD:-local-verification-db-password}"
+      ANIMALS_DB_PASSWORD: "${ANIMALS_DB_PASSWORD:-local-animals-db-password}"
+      PHOTOS_DB_PASSWORD: "${PHOTOS_DB_PASSWORD:-local-photos-db-password}"
+      MEDICAL_DB_PASSWORD: "${MEDICAL_DB_PASSWORD:-local-medical-db-password}"
+      CARE_DB_PASSWORD: "${CARE_DB_PASSWORD:-local-care-db-password}"
+      MEETINGS_DB_PASSWORD: "${MEETINGS_DB_PASSWORD:-local-meetings-db-password}"
+      SHIFTS_DB_PASSWORD: "${SHIFTS_DB_PASSWORD:-local-shifts-db-password}"
+      BALANCE_DB_PASSWORD: "${BALANCE_DB_PASSWORD:-local-balance-db-password}"
+      NOTIFICATIONS_DB_PASSWORD: "${NOTIFICATIONS_DB_PASSWORD:-local-notifications-db-password}"
+      EMAIL_DB_PASSWORD: "${EMAIL_DB_PASSWORD:-local-email-db-password}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      <<: *check
+      # Временный сервер инициализации принимает только локальные подключения через сокет.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+
+  redis:
+    image: redis:7-alpine
+    entrypoint: ["/bin/sh", "/opt/start.sh"]
+    environment:
+      SESSIONS_REDIS_PASSWORD: "${SESSIONS_REDIS_PASSWORD:-local-sessions-redis-password}"
+      VERIFICATION_REDIS_PASSWORD: "${VERIFICATION_REDIS_PASSWORD:-local-verification-redis-password}"
+    volumes:
+      - redisdata:/data
+      - ./deploy/redis/start.sh:/opt/start.sh:ro
+    healthcheck:
+      <<: *check
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$SESSIONS_REDIS_PASSWORD" redis-cli --user sessions ping | grep -qx PONG']
+
+  gateway:
+    image: ${COMPOSE_PROJECT_NAME}-local:dev
+    build: .
+    # Начинаем опрос после запуска сервисов, когда их DNS-имена уже доступны.
+    depends_on:
+      - users
+      - sessions
+      - verification
+      - animals
+      - photos
+      - medical
+      - care
+      - meetings
+      - shifts
+      - balance
+      - notifications
+      - email
+    healthcheck:
+      <<: *check
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/ready"]
+
+  users:
+    <<: *service
+    command: ["service", "users"]
+    environment:
+      <<: *pg
+      PGUSER: users
+      PGDATABASE: users_db
+      PGPASSWORD: "${USERS_DB_PASSWORD:-local-users-db-password}"
+
+  sessions:
+    <<: *service
+    command: ["service", "sessions"]
+    environment:
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: "${SESSIONS_REDIS_PASSWORD:-local-sessions-redis-password}"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  verification:
+    <<: *service
+    command: ["service", "verification"]
+    environment:
+      <<: *pg
+      PGUSER: verification
+      PGDATABASE: verification_db
+      PGPASSWORD: "${VERIFICATION_DB_PASSWORD:-local-verification-db-password}"
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: "${VERIFICATION_REDIS_PASSWORD:-local-verification-redis-password}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  animals:
+    <<: *service
+    command: ["service", "animals"]
+    environment:
+      <<: *pg
+      PGUSER: animals
+      PGDATABASE: animals_db
+      PGPASSWORD: "${ANIMALS_DB_PASSWORD:-local-animals-db-password}"
+
+  photos:
+    <<: *service
+    command: ["service", "photos"]
+    environment:
+      <<: *pg
+      PGUSER: photos
+      PGDATABASE: photos_db
+      PGPASSWORD: "${PHOTOS_DB_PASSWORD:-local-photos-db-password}"
+
+  medical:
+    <<: *service
+    command: ["service", "medical"]
+    environment:
+      <<: *pg
+      PGUSER: medical
+      PGDATABASE: medical_db
+      PGPASSWORD: "${MEDICAL_DB_PASSWORD:-local-medical-db-password}"
+
+  care:
+    <<: *service
+    command: ["service", "care"]
+    environment:
+      <<: *pg
+      PGUSER: care
+      PGDATABASE: care_db
+      PGPASSWORD: "${CARE_DB_PASSWORD:-local-care-db-password}"
+
+  meetings:
+    <<: *service
+    command: ["service", "meetings"]
+    environment:
+      <<: *pg
+      PGUSER: meetings
+      PGDATABASE: meetings_db
+      PGPASSWORD: "${MEETINGS_DB_PASSWORD:-local-meetings-db-password}"
+
+  shifts:
+    <<: *service
+    command: ["service", "shifts"]
+    environment:
+      <<: *pg
+      PGUSER: shifts
+      PGDATABASE: shifts_db
+      PGPASSWORD: "${SHIFTS_DB_PASSWORD:-local-shifts-db-password}"
+
+  balance:
+    <<: *service
+    command: ["service", "balance"]
+    environment:
+      <<: *pg
+      PGUSER: balance
+      PGDATABASE: balance_db
+      PGPASSWORD: "${BALANCE_DB_PASSWORD:-local-balance-db-password}"
+
+  notifications:
+    <<: *service
+    command: ["service", "notifications"]
+    environment:
+      <<: *pg
+      PGUSER: notifications
+      PGDATABASE: notifications_db
+      PGPASSWORD: "${NOTIFICATIONS_DB_PASSWORD:-local-notifications-db-password}"
+
+  email:
+    <<: *service
+    command: ["service", "email"]
+    environment:
+      <<: *pg
+      PGUSER: email
+      PGDATABASE: email_db
+      PGPASSWORD: "${EMAIL_DB_PASSWORD:-local-email-db-password}"
+
+  web:
+    image: nginx:1.30.8-alpine
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    volumes:
+      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./web/public:/usr/share/nginx/html:ro
+    depends_on:
+      gateway:
+        condition: service_started
+        restart: true
+    healthcheck:
+      <<: *check
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/api/health"]
+
+volumes:
+  pgdata:
+  redisdata:

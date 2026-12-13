@@ -15,10 +15,14 @@ async function start() {
     $("[data-action=logout]").onclick=async () => {
       try { await api("logout","POST"); location.assign("/"); } catch (e) { errorBox(e); }
     };
-    const tabs={profile:"Профиль","":"Каталог"};
+    const tabs={notifications:"Уведомления",profile:"Профиль","":"Каталог"};
     $(".tabs").innerHTML=Object.entries(tabs).map(([url,label])=>`<a href="/${url}" ${url===path?'aria-current="page"':""}>${label}</a>`).join("");
   }
+  if(user) api("me/notifications/unread-count").then(({count})=>{
+    if(count) $('a[href="/notifications"]').textContent+=" ("+count+")";
+  }).catch(()=>{});
   if(path==="profile"){if(!user)return location.assign("/login");return (await import("./profile.js")).show(root,user);}
+  if(path==="notifications"){if(!user)return location.assign("/login");return (await import("./notifications.js")).show(root,user);}
   root.innerHTML="<h1>Животные</h1><p>Готовим каталог питомцев.</p>";
 }
 

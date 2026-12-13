@@ -10,4 +10,4 @@ services:
     pull_policy: never
     command: ["mailbox"]
     ports:
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${MAILBOX_PORT:-8025}:8025"

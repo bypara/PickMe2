@@ -4,6 +4,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/json"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -35,7 +36,8 @@ func main() {
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		// Только тестовые адреса и контур без ключа Resend.
-		if r.Host != "localhost:8025" && r.Host != "127.0.0.1:8025" {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil || (host != "localhost" && host != "127.0.0.1") {
 			w.WriteHeader(403)
 			return
 		}

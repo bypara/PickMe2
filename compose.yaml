@@ -78,6 +78,8 @@ services:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$SESSIONS_REDIS_PASSWORD" redis-cli --user sessions ping | grep -qx PONG']
 
   gateway:
+    environment:
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
     volumes:
       - gateway_identity:/identity:ro
     image: ${COMPOSE_PROJECT_NAME}-local:dev

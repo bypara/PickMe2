@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/bypara/PickMe2/internal/rpc"
 	"net/http"
 	"time"
 
@@ -13,8 +14,11 @@ import (
 )
 
 // New создаёт HTTP API с проверкой источника запросов на изменение данных.
-func New(clients map[string]pb.HealthClient) http.Handler {
+func New(clients map[string]pb.HealthClient, backends ...rpc.Clients) http.Handler {
 	mux := http.NewServeMux()
+	if len(backends) > 0 {
+		api{backends[0]}.register(mux)
+	}
 	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, spec())
 	})

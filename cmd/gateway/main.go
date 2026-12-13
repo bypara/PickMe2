@@ -11,6 +11,7 @@ import (
 
 	"github.com/bypara/PickMe2/internal/gateway"
 	"github.com/bypara/PickMe2/internal/platform"
+	"github.com/bypara/PickMe2/internal/rpc"
 	pb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -28,6 +29,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	peers := rpc.Clients{}
 	clients := make(map[string]pb.HealthClient)
 	for _, name := range platform.Services {
 		conn, err := platform.Dial(tlsConfig, name)
@@ -35,10 +37,11 @@ func run(ctx context.Context) error {
 			return err
 		}
 		defer conn.Close()
+		peers[name] = conn
 		clients[name] = pb.NewHealthClient(conn)
 	}
 	srv := &http.Server{
-		Addr: ":8080", Handler: gateway.New(clients),
+		Addr: ":8080", Handler: gateway.New(clients, peers),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 20 * time.Second, IdleTimeout: time.Minute,
 	}

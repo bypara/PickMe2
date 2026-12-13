@@ -61,7 +61,9 @@ func run(ctx context.Context, name string) error {
 	if name == "sessions" || name == "verification" {
 		client = redis.NewClient(&redis.Options{
 			Addr: os.Getenv("REDIS_ADDR"), Username: name, Password: os.Getenv("REDIS_PASSWORD"),
-			DisableIdentity: true,
+			// Ждём Redis меньше общего срока RPC и не повторяем записи автоматически.
+			DisableIdentity: true, ContextTimeoutEnabled: true, MaxRetries: -1,
+			DialTimeout: time.Second, ReadTimeout: time.Second, WriteTimeout: time.Second,
 		})
 		defer client.Close()
 		checks.probes = append(checks.probes, func(ctx context.Context) error { return client.Ping(ctx).Err() })

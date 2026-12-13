@@ -41,6 +41,12 @@ docker run --rm -v "${PWD}:/workspace" pickme2-buf generate
 
 Контракт HTTP API доступен в [Swagger UI](http://localhost:8080/docs/) и в [OpenAPI JSON](http://localhost:8080/api/openapi.json). Спецификация и маршрутизация используют общий список в `internal/gateway/routes.go`.
 
+Goose применяет миграции из `internal/storage/migrations/<сервис>` при запуске каждого сервиса с PostgreSQL. После изменения запросов очереди обновите код sqlc.
+
+```sh
+docker run --rm -v "${PWD}:/src" -w /src sqlc/sqlc:1.31.1 generate
+```
+
 ## Роли и доступ
 
 | Кто | Что доступно |

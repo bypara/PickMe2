@@ -1,0 +1,10 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: internal/storage/migrations/email
+    queries: internal/storage/email.sql
+    gen:
+      go:
+        package: maildb
+        out: internal/gen/maildb
+        sql_package: pgx/v5

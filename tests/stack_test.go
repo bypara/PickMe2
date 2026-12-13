@@ -143,12 +143,17 @@ func (b *browser) confirmRegistration(id string) {
 func (b *browser) login() {
 	b.t.Helper()
 	id := b.send("POST", "login", obj{"email": b.email, "password": b.password}, 202)["challenge_id"].(string)
-	// Ждём именно новое письмо, даже если в ящике остались предыдущие коды.
-	require.Eventually(b.t, func() bool {
-		return b.sql("email", fmt.Sprintf("SELECT count(*) FROM email_messages WHERE idempotency_key='verification/verification:code:%s:1' AND status='sent'", id)) == "1"
-	}, 15*time.Second, 500*time.Millisecond)
+	b.waitDelivery(id)
 	args := obj{"challenge_id": id, "code": b.code()}
 	b.send("POST", "login/confirm", args, 200)
 	require.Equal(b.t, b.id, b.get("me")["id"])
 	b.send("POST", "login/confirm", args, 422)
+}
+
+func (b *browser) waitDelivery(id string) {
+	b.t.Helper()
+	// Ждём именно новое письмо, даже если в ящике остались предыдущие коды.
+	require.Eventually(b.t, func() bool {
+		return b.sql("email", fmt.Sprintf("SELECT count(*) FROM email_messages WHERE idempotency_key='verification/verification:code:%s:1' AND status='sent'", id)) == "1"
+	}, 15*time.Second, 500*time.Millisecond)
 }

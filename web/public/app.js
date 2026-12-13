@@ -24,7 +24,7 @@ async function start() {
   if(path==="profile"){if(!user)return location.assign("/login");return (await import("./profile.js")).show(root,user);}
   if(path==="notifications"){if(!user)return location.assign("/login");return (await import("./notifications.js")).show(root,user);}
   if(path==="admin"){if(!user)return location.assign("/login");return (await import("./admin.js")).show(root,user);}
-  root.innerHTML="<h1>Животные</h1><p>Готовим каталог питомцев.</p>";
+  return (await import("./animals.js")).show(root,user,path);
 }
 
 start().catch(e=>{root.textContent="";errorBox(e);});

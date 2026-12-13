@@ -37,3 +37,7 @@ dialog::backdrop { background:#17373680; }
  .site-header .brand { gap:5px; font-size:1rem; }
  .site-header .brand-mark { display:none; }
 }
+.drawer { margin:0 0 0 auto; height:100dvh; max-height:100dvh; border-radius:18px 0 0 18px; }
+#sections { margin-top:2rem; }
+.animal-photo { background:var(--muted-surface); }
+.animal-caption h2 { font-family:inherit; font-weight:650; }

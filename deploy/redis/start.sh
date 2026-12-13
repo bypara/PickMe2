@@ -3,7 +3,9 @@ set -eu
 
 # Временный ACL-файл содержит только хеши, пароли не передаются в аргументах redis-server.
 umask 077
-acl=/tmp/pickme.acl
+# После перезапуска прежний файл принадлежит redis. В /tmp его нельзя
+# перезаписать через перенаправление от root, поэтому заменяем файл целиком.
+acl="$(mktemp /tmp/pickme.XXXXXX)"
 printf 'user default off\n' > "$acl"
 for user in sessions verification; do
     case "$user" in
@@ -15,6 +17,7 @@ for user in sessions verification; do
         "$user" "$hash" "$user" >> "$acl"
 done
 chown redis:redis "$acl"
+mv -f "$acl" /tmp/pickme.acl
 unset SESSIONS_REDIS_PASSWORD VERIFICATION_REDIS_PASSWORD
-exec /usr/local/bin/docker-entrypoint.sh redis-server --aclfile "$acl" \
+exec /usr/local/bin/docker-entrypoint.sh redis-server --aclfile /tmp/pickme.acl \
     --appendonly yes --maxmemory-policy noeviction

@@ -5,27 +5,10 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
-	"time"
 
 	"github.com/bypara/PickMe2/internal/rpc"
 	"github.com/bypara/PickMe2/internal/service"
 )
-
-const limitScript = `
-local n=redis.call("incr",KEYS[1])
-if n==1 then redis.call("expire",KEYS[1],600) end
-return n`
-
-func limited(r *service.Request, scope string, max int) error {
-	n, err := r.Cache.Eval(r, limitScript, []string{"verification:limit:" + service.HMAC(r.Secret, scope)}).Int()
-	if err != nil {
-		return err
-	}
-	if n > max {
-		return rpc.Fail(429, "Слишком много попыток. Попробуйте позже.")
-	}
-	return nil
-}
 
 func begin(r *service.Request) (rpc.Data, error) {
 	if r.Meta("flow") == "" {
@@ -87,8 +70,11 @@ func begin(r *service.Request) (rpc.Data, error) {
 		return nil, err
 	}
 	id := rand.Text()
-	c, err := r.One(`INSERT INTO auth_challenges(id,user_id,purpose,credentials_version,target_email,flow_binding_hash,expires_at)
- VALUES($1,$2,$3,$4,$5,$6,now()+interval '10 minutes') RETURNING *`, id, user["id"], purpose, service.Number(user, "credentials_version"), target, service.HMAC(r.Secret, r.Meta("flow")))
+	input := challengeInput{
+		ID: id, UserID: service.Text(user, "id"), Purpose: purpose,
+		Version: service.Number(user, "credentials_version"), Target: target, Binding: service.HMAC(r.Secret, r.Meta("flow")),
+	}
+	c, err := insertChallenge(r, input)
 	if err != nil {
 		return nil, err
 	}
@@ -113,10 +99,7 @@ func sendCode(r *service.Request, c rpc.Data, address string) error {
 	if err != nil {
 		return err
 	}
-	if err = r.Cache.Set(r, key, service.HMAC(r.Secret, key+code), time.Until(expires)).Err(); err != nil {
-		return err
-	}
-	if err = r.Cache.Set(r, "verification:resend:"+service.Text(c, "id"), "1", time.Minute).Err(); err != nil {
+	if err = saveCode(r, key, service.HMAC(r.Secret, key+code), service.Text(c, "id"), expires); err != nil {
 		return err
 	}
 	_, err = r.Call("email", "EnqueueEmail", "", rpc.Data{"user_id": c["user_id"], "recipient": address, "template": c["purpose"], "key": key,
@@ -125,7 +108,7 @@ func sendCode(r *service.Request, c rpc.Data, address string) error {
 }
 
 func challenge(r *service.Request, id string) (rpc.Data, rpc.Data, error) {
-	c, err := r.One("SELECT * FROM auth_challenges WHERE id=$1 AND flow_binding_hash=$2 AND expires_at>now() AND status IN ('pending','processing')", id, service.HMAC(r.Secret, r.Meta("flow")))
+	c, err := findChallenge(r, id, service.HMAC(r.Secret, r.Meta("flow")))
 	if err != nil {
 		if rpc.Public(err).Status == 404 {
 			return nil, nil, service.Invalid("code")
@@ -161,7 +144,7 @@ func resendCode(r *service.Request) (rpc.Data, error) {
 	if err = limited(r, "resend:"+service.Text(u, "id"), 10); err != nil {
 		return nil, err
 	}
-	ok, err := r.Cache.SetNX(r, "verification:resend:"+r.ID, "1", time.Minute).Result()
+	ok, err := reserveResend(r)
 	if err != nil {
 		return nil, err
 	}
@@ -172,8 +155,7 @@ func resendCode(r *service.Request) (rpc.Data, error) {
 }
 
 func rotate(r *service.Request, c, u rpc.Data, stage string) (rpc.Data, error) {
-	next, err := r.One(`UPDATE auth_challenges SET code_generation=code_generation+1,stage=$3,status='pending',
- expires_at=now()+interval '10 minutes' WHERE id=$1 AND code_generation=$2 AND status=$4 RETURNING *`, c["id"], c["code_generation"], stage, c["status"])
+	next, err := nextGeneration(r, c, stage)
 	if err != nil {
 		return nil, err
 	}
@@ -183,20 +165,6 @@ func rotate(r *service.Request, c, u rpc.Data, stage string) (rpc.Data, error) {
 	}
 	return rpc.Data{"challenge_id": next["id"]}, sendCode(r, next, address)
 }
-
-// Один скрипт проверяет код, считает неудачи и резервирует успех.
-// Ключ попыток не переживает сам код.
-const checkCode = `
-local expected=redis.call("get",KEYS[1])
-if not expected then return 0 end
-if expected~=ARGV[1] then
- local count=redis.call("incr",KEYS[2])
- if count==1 then redis.call("expire",KEYS[2],600) end
- if count>=5 then redis.call("del",KEYS[1]) end
- return 0
-end
-redis.call("del",KEYS[1],KEYS[2])
-return 1`
 
 func confirm(r *service.Request) (rpc.Data, error) {
 	id := r.Get("challenge_id")
@@ -224,15 +192,14 @@ func confirm(r *service.Request) (rpc.Data, error) {
 	binding := service.HMAC(r.Secret, id+"/"+service.Text(r.Input, "new_password"))
 	if c["status"] == "pending" {
 		key := codeKey(c)
-		valid, err := r.Cache.Eval(r, checkCode, []string{key, key + ":attempts"}, service.HMAC(r.Secret, key+r.Get("code"))).Int()
+		valid, err := verifyCode(r, key, service.HMAC(r.Secret, key+r.Get("code")))
 		if err != nil {
 			return nil, err
 		}
 		if valid != 1 {
 			return nil, service.Invalid("code")
 		}
-		c, err = r.One(`UPDATE auth_challenges SET status='processing',operation_result=jsonb_build_object('binding',$4::text)
-   WHERE id=$1 AND status='pending' AND code_generation=$2 AND stage=$3 AND expires_at>now() RETURNING *`, id, c["code_generation"], c["stage"], binding)
+		c, err = reserveOperation(r, id, c, binding)
 		if err != nil {
 			return nil, err
 		}
@@ -269,8 +236,7 @@ func confirm(r *service.Request) (rpc.Data, error) {
 		}
 	}
 	// Завершаем выдачу только один раз. После потери сессии нужен новый вход.
-	if err = r.Exec(`UPDATE auth_challenges SET status='consumed',operation_result='{"ok":true}',consumed_at=now()
-  WHERE id=$1 AND status='processing' AND code_generation=$2`, id, c["code_generation"]); err != nil {
+	if err = finishOperation(r, id, c); err != nil {
 		return nil, err
 	}
 	if action == "ConfirmLogin" {

@@ -46,7 +46,7 @@ func startDelivery(ctx context.Context, a *service.App) {
 					}
 					continue
 				}
-				deliver(a, ctx, client, from, msg)
+				deliver(ctx, a, client, from, msg)
 			}
 		}()
 	}
@@ -68,7 +68,7 @@ func expireMessages(ctx context.Context, q *maildb.Queries) {
 	}
 }
 
-func deliver(a *service.App, ctx context.Context, client *resend.Client, from string, m maildb.ClaimMessageRow) {
+func deliver(ctx context.Context, a *service.App, client *resend.Client, from string, m maildb.ClaimMessageRow) {
 	body, err := encryption(a).Open(nil, nil, m.Payload, []byte(m.IdempotencyKey))
 	if err == nil {
 		var sent *resend.SendEmailResponse
@@ -76,7 +76,7 @@ func deliver(a *service.App, ctx context.Context, client *resend.Client, from st
 			From: from, To: []string{m.Recipient}, Subject: "PickMe2 · " + subjects[m.Template], Text: string(body),
 		}, &resend.SendEmailOptions{IdempotencyKey: m.IdempotencyKey})
 		if err == nil && sent != nil && sent.Id != "" {
-			err = markSent(ctx, a, m, sent.Id)
+			err = markSent(ctx, a.DB, m, sent.Id)
 			if err != nil {
 				slog.Warn("не удалось сохранить результат отправки", "id", m.ID)
 			}
@@ -84,7 +84,7 @@ func deliver(a *service.App, ctx context.Context, client *resend.Client, from st
 		}
 	}
 	// Текст ошибки провайдера может содержать персональные данные.
-	err = markFailure(ctx, a, m)
+	err = markFailure(ctx, a.DB, m)
 	if err != nil {
 		slog.Warn("не удалось назначить повторную отправку", "id", m.ID)
 	}

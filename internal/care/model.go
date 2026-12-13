@@ -6,3 +6,8 @@ type taskPatch struct {
 	DueAt              any
 	ChangeDue          bool
 }
+
+type newTask struct {
+	Title              string
+	Description, DueAt any
+}

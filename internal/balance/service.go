@@ -10,7 +10,7 @@ func recordShiftResult(r *service.Request) (rpc.Data, error) {
 	if !entry.valid() {
 		return nil, service.Invalid("shift_id")
 	}
-	err := applyAdjustment(r, entry)
+	err := applyAdjustment(r.Store(), entry)
 	return rpc.Data{"ok": err == nil}, err
 }
 
@@ -23,7 +23,7 @@ func readBalance(r *service.Request) (rpc.Data, error) {
 		uid = r.UserID()
 	}
 	if r.Method == "ListTimeAdjustments" {
-		return listAdjustments(r, uid)
+		return listAdjustments(r.Store(), uid)
 	}
-	return totalMinutes(r, uid)
+	return totalMinutes(r.Store(), uid)
 }

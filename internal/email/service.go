@@ -47,16 +47,24 @@ func enqueueEmail(r *service.Request) (rpc.Data, error) {
 	key = r.Caller + "/" + key
 	encrypted := encryption(r.App).Seal(nil, nil, []byte(r.Get("content")), []byte(key))
 	job := queuedMessage{UserID: r.Get("user_id"), Source: r.Caller, Recipient: address, Template: template, Payload: encrypted, Key: key, ExpiresAt: expires}
-	return insertMessage(r, job)
+	return insertMessage(r.Store(), job)
 }
 
 func retryEmail(r *service.Request) (rpc.Data, error) {
-	m, err := scheduleRetry(r)
+	m, err := scheduleRetry(r.Store(), r.ID)
 	if err != nil && m == nil {
-		if _, lookup := findMessage(r); lookup != nil {
+		if _, lookup := findMessage(r.Store(), r.ID); lookup != nil {
 			return nil, lookup
 		}
 		return nil, service.Conflict()
 	}
 	return m, err
+}
+
+func getDeliveryStatus(r *service.Request) (rpc.Data, error) {
+	return messageStatus(r.Store(), r.ID, r.Caller)
+}
+
+func listEmailMessages(r *service.Request) (rpc.Data, error) {
+	return findMessages(r.Store(), r.Get("status"))
 }

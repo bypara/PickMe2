@@ -21,7 +21,7 @@ func createShift(r *service.Request) (rpc.Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	return insertShift(r, uid, interval{Start: start, End: end}, shiftEvent(uid, "Вам назначена смена. Проверьте расписание."))
+	return insertShift(r.Store(), uid, interval{Start: start, End: end}, shiftEvent(uid, "Вам назначена смена. Проверьте расписание."))
 }
 
 func listShifts(r *service.Request) (rpc.Data, error) {
@@ -39,7 +39,7 @@ func listShifts(r *service.Request) (rpc.Data, error) {
 			}
 		}
 	}
-	return queryShifts(r, uid)
+	return queryShifts(r.Store(), r.Get("from"), r.Get("to"), uid)
 }
 
 func cancelShift(r *service.Request) (rpc.Data, error) {
@@ -47,7 +47,7 @@ func cancelShift(r *service.Request) (rpc.Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = cancelPlanned(r, shiftEvent(service.Text(s, "user_id"), "Ваша смена отменена."))
+	_, err = cancelPlanned(r.Store(), r.ID, shiftEvent(service.Text(s, "user_id"), "Ваша смена отменена."))
 	return nil, err
 }
 
@@ -79,7 +79,7 @@ func attend(r *service.Request) (rpc.Data, error) {
 		if s["checked_in_at"] != nil {
 			return s, nil
 		}
-		s, err = checkIn(r)
+		s, err = checkIn(r.Store(), r.ID)
 	} else {
 		if s["status"] == "completed" {
 			return s, nil
@@ -88,7 +88,7 @@ func attend(r *service.Request) (rpc.Data, error) {
 			return nil, service.Conflict()
 		}
 		// Начисление и его версия сохраняются до первого обращения к Balance.
-		s, err = checkOut(r, shiftEvent(r.UserID(), "Есть недоработка. Проверьте баланс времени."))
+		s, err = checkOut(r.Store(), r.ID, shiftEvent(r.UserID(), "Есть недоработка. Проверьте баланс времени."))
 	}
 	if err != nil {
 		// Два одновременных запроса могут прочитать старое состояние до UPDATE.
@@ -124,7 +124,7 @@ func updateShift(r *service.Request) (rpc.Data, error) {
 		if err != nil {
 			return nil, err
 		}
-		return reschedule(r, interval{Start: start, End: end}, shiftEvent(uid, "Расписание смены изменилось."))
+		return reschedule(r.Store(), r.ID, interval{Start: start, End: end}, shiftEvent(uid, "Расписание смены изменилось."))
 	}
 	if s["status"] != "needs_review" && s["status"] != "completed" && s["status"] != "missed" {
 		return nil, service.Conflict()
@@ -140,9 +140,17 @@ func updateShift(r *service.Request) (rpc.Data, error) {
 	if e1 != nil || e2 != nil || end.Before(start) || end.After(time.Now()) {
 		return nil, service.Invalid("checked_out_at")
 	}
-	result, err := correctAttendance(r, interval{Start: start, End: end}, s["revision"], shiftEvent(uid, "Администратор исправил время смены."))
+	result, err := correctAttendance(r.Store(), r.ID, r.Get("reason"), interval{Start: start, End: end}, s["revision"], shiftEvent(uid, "Администратор исправил время смены."))
 	if err == nil {
 		syncOne(r, r.App, result)
 	}
 	return result, err
+}
+
+func getShift(r *service.Request) (rpc.Data, error) {
+	return findShift(r.Store(), r.ID, r.UserID(), r.Admin())
+}
+
+func getAttendanceNotices(r *service.Request) (rpc.Data, error) {
+	return listNotices(r.Store(), r.UserID())
 }

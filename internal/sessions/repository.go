@@ -11,8 +11,8 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func logout(r *service.Request) (rpc.Data, error) {
-	return nil, r.Cache.Del(r, sessionKey(r.Meta("session"))).Err()
+func deleteSession(db service.Store, token string) error {
+	return db.Cache.Del(db, sessionKey(token)).Err()
 }
 
 func digest(b []byte) string {
@@ -34,12 +34,12 @@ redis.call("set",KEYS[1],ARGV[1],"EX",86400)
 redis.call("set",KEYS[2],"1","EX",86400)
 return 1`
 
-func saveSession(r *service.Request, token string, state sessionState) error {
+func saveSession(db service.Store, token string, state sessionState) error {
 	raw, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
-	success, err := r.Cache.Eval(r, issueScript, []string{sessionKey(token), "sessions:issuance:" + state.Operation}, string(raw)).Int()
+	success, err := db.Cache.Eval(db, issueScript, []string{sessionKey(token), "sessions:issuance:" + state.Operation}, string(raw)).Int()
 	if err != nil {
 		return err
 	}
@@ -49,10 +49,10 @@ func saveSession(r *service.Request, token string, state sessionState) error {
 	return nil
 }
 
-func loadSession(r *service.Request, token string) (sessionState, error) {
+func loadSession(db service.Store, token string) (sessionState, error) {
 	var state sessionState
 	unauthorized := rpc.Fail(401, "Войдите в аккаунт.")
-	raw, err := r.Cache.Get(r, sessionKey(token)).Bytes()
+	raw, err := db.Cache.Get(db, sessionKey(token)).Bytes()
 	if errors.Is(err, redis.Nil) {
 		return state, unauthorized
 	}

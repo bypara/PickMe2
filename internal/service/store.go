@@ -12,7 +12,23 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
+
+// Store предоставляет репозиторию подключения и параметры пагинации
+// без полей формы, секретного ключа и клиентов gRPC.
+type Store struct {
+	context.Context
+	DB            *pgxpool.Pool
+	Cache         *redis.Client
+	limit, cursor string
+}
+
+// Store ограничивает зависимости запросов к хранилищам.
+func (r *Request) Store() Store {
+	return Store{Context: r.Context, DB: r.DB, Cache: r.Cache, limit: r.Get("limit"), cursor: r.Get("cursor")}
+}
 
 type queryer interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -69,12 +85,12 @@ func one(ctx context.Context, q queryer, sql string, args ...any) (rpc.Data, err
 }
 
 // One возвращает первую строку или ошибку отсутствия записи.
-func (r *Request) One(sql string, args ...any) (rpc.Data, error) { return one(r, r.DB, sql, args...) }
+func (db Store) One(sql string, args ...any) (rpc.Data, error) { return one(db, db.DB, sql, args...) }
 
 // Limit проверяет запрошенный размер страницы.
-func (r *Request) Limit() (int, error) {
+func (db Store) Limit() (int, error) {
 	limit := 25
-	if s := r.Get("limit"); s != "" {
+	if s := db.limit; s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 || n > 100 {
 			return 0, Invalid("limit")
@@ -85,12 +101,12 @@ func (r *Request) Limit() (int, error) {
 }
 
 // List добавляет курсор и сортировку к запросу с WHERE без ORDER BY.
-func (r *Request) List(sql string, args ...any) (rpc.Data, error) {
-	limit, err := r.Limit()
+func (db Store) List(sql string, args ...any) (rpc.Data, error) {
+	limit, err := db.Limit()
 	if err != nil {
 		return nil, err
 	}
-	if id := r.Get("cursor"); id != "" {
+	if id := db.cursor; id != "" {
 		n, err := strconv.ParseInt(id, 10, 64)
 		if err != nil || n <= 0 {
 			return nil, Invalid("cursor")
@@ -99,7 +115,7 @@ func (r *Request) List(sql string, args ...any) (rpc.Data, error) {
 		sql += fmt.Sprintf(" AND id < $%d", len(args))
 	}
 	sql += fmt.Sprintf(" ORDER BY id DESC LIMIT %d", limit+1)
-	rows, err := r.DB.Query(r, sql, args...)
+	rows, err := db.DB.Query(db, sql, args...)
 	if err != nil {
 		return nil, DBError(err)
 	}
@@ -125,8 +141,8 @@ func Page(items []rpc.Data, limit int) rpc.Data {
 }
 
 // Exec проверяет, что команда изменила хотя бы одну строку.
-func (r *Request) Exec(sql string, args ...any) error {
-	result, err := r.DB.Exec(r, sql, args...)
+func (db Store) Exec(sql string, args ...any) error {
+	result, err := db.DB.Exec(db, sql, args...)
 	if err != nil {
 		return DBError(err)
 	}

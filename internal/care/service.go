@@ -13,14 +13,14 @@ func createCareTask(r *service.Request) (rpc.Data, error) {
 	if !service.Length(r.Get("title"), 1, 200) {
 		return nil, service.Invalid("title")
 	}
-	return insertTask(r)
+	return insertTask(r.Store(), r.ID, r.UserID(), newTask{Title: r.Get("title"), Description: r.Input["description"], DueAt: r.Input["due_at"]})
 }
 
 func listCareTasks(r *service.Request) (rpc.Data, error) {
 	if err := animalclient.Check(r, r.ID, false); err != nil {
 		return nil, err
 	}
-	return queryTasks(r)
+	return queryTasks(r.Store(), r.ID, r.Get("completed"))
 }
 
 func updateCareTask(r *service.Request) (rpc.Data, error) {
@@ -32,7 +32,7 @@ func updateCareTask(r *service.Request) (rpc.Data, error) {
 	}
 	due, changeDue := r.Input["due_at"]
 	patch := taskPatch{Title: r.Input["title"], Description: r.Input["description"], ChangeDue: changeDue, DueAt: due}
-	return editTask(r, patch)
+	return editTask(r.Store(), r.ID, patch)
 }
 
 func deleteCareTask(r *service.Request) (rpc.Data, error) {
@@ -43,11 +43,11 @@ func deleteCareTask(r *service.Request) (rpc.Data, error) {
 	if t["created_by"] != r.UserID() && !r.Admin() {
 		return nil, service.Denied()
 	}
-	return nil, hideTask(r)
+	return nil, hideTask(r.Store(), r.ID)
 }
 
 func task(r *service.Request) (rpc.Data, error) {
-	t, err := findTask(r)
+	t, err := findTask(r.Store(), r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func completeCareTask(r *service.Request) (rpc.Data, error) {
 		return nil, err
 	}
 	// Конкурирующие отметки не меняют первого исполнителя и время выполнения.
-	return markComplete(r)
+	return markComplete(r.Store(), r.ID, r.UserID())
 }
 
 func reopenCareTask(r *service.Request) (rpc.Data, error) {
@@ -73,5 +73,5 @@ func reopenCareTask(r *service.Request) (rpc.Data, error) {
 	if t["completed_by"] != r.UserID() && !r.Admin() {
 		return nil, service.Denied()
 	}
-	return nil, clearCompletion(r)
+	return nil, clearCompletion(r.Store(), r.ID, r.UserID(), r.Admin())
 }

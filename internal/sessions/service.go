@@ -23,7 +23,7 @@ func issue(r *service.Request) (rpc.Data, error) {
 	}
 	token := service.HMAC(r.Secret, op+"/"+r.Meta("flow"))
 	state := sessionState{ID: r.ID, Version: service.Number(r.Input, "version"), Operation: op, ExpiresAt: time.Now().Add(24 * time.Hour)}
-	if err := saveSession(r, token, state); err != nil {
+	if err := saveSession(r.Store(), token, state); err != nil {
 		return nil, err
 	}
 	return rpc.Data{"_session": token, "id": r.ID}, nil
@@ -35,7 +35,7 @@ func validateSession(r *service.Request) (rpc.Data, error) {
 	if token == "" {
 		return nil, unauthorized
 	}
-	state, err := loadSession(r, token)
+	state, err := loadSession(r.Store(), token)
 	if err != nil {
 		return nil, err
 	}
@@ -48,4 +48,8 @@ func validateSession(r *service.Request) (rpc.Data, error) {
 	}
 	delete(u, "credentials_version")
 	return u, nil
+}
+
+func logout(r *service.Request) (rpc.Data, error) {
+	return nil, deleteSession(r.Store(), r.Meta("session"))
 }

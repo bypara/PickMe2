@@ -32,14 +32,14 @@ func photo(r *service.Request) (rpc.Data, error) {
 	}
 	switch r.Method {
 	case "GetPhoto":
-		return loadPhoto(r)
+		return loadPhoto(r.Store(), r.ID)
 	case "DeletePhoto":
-		err := deletePhoto(r)
+		err := deletePhoto(r.Store(), r.ID)
 		return nil, err
 	}
 	mime, err := verifyPhoto(r.Photo)
 	if err != nil {
 		return nil, err
 	}
-	return storePhoto(r, imageFile{ContentType: mime, Content: r.Photo}, r.Method == "ReplacePhoto")
+	return storePhoto(r.Store(), r.ID, imageFile{ContentType: mime, Content: r.Photo}, r.Method == "ReplacePhoto")
 }

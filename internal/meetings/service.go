@@ -17,7 +17,7 @@ func createMeetingRequest(r *service.Request) (rpc.Data, error) {
 	if err = animalclient.Check(r, r.ID, true); err != nil {
 		return nil, err
 	}
-	return insertMeeting(r, preferred, meetingEvent(r.UserID(), r.ID, "pending", ""))
+	return insertMeeting(r.Store(), r.ID, r.UserID(), r.Get("comment"), preferred, meetingEvent(r.UserID(), r.ID, "pending", ""))
 }
 
 func meetingEvent(uid, id, status, when string) []rpc.Data {
@@ -76,12 +76,20 @@ func editMeeting(r *service.Request) (rpc.Data, error) {
 				return nil, service.Invalid("preferred_at")
 			}
 		}
-		return updatePreferences(r)
+		return updatePreferences(r.Store(), r.ID, r.Input["comment"], r.Input["preferred_at"])
 	}
 	change := statusChange{From: from, To: to, ScheduledAt: when}
-	result, err := transition(r, change, meetingEvent(service.Text(m, "user_id"), service.Text(m, "animal_id"), to, when))
+	result, err := transition(r.Store(), r.ID, change, meetingEvent(service.Text(m, "user_id"), service.Text(m, "animal_id"), to, when))
 	if err != nil && rpc.Public(err).Status == 404 {
 		return nil, service.Conflict()
 	}
 	return result, err
+}
+
+func meeting(r *service.Request) (rpc.Data, error) {
+	return findMeeting(r.Store(), r.ID, r.UserID(), r.Admin())
+}
+
+func listMeetingRequests(r *service.Request) (rpc.Data, error) {
+	return findMeetings(r.Store(), r.UserID(), r.Admin(), r.Get("status"), r.Get("animal_id"))
 }

@@ -23,7 +23,7 @@ func syncOne(ctx context.Context, a *service.App, s rpc.Data) {
 	if err != nil {
 		return
 	}
-	if markSynced(ctx, a, s) {
+	if markSynced(ctx, a.DB, s) {
 		s["balance_sync_status"] = "synced"
 	}
 }
@@ -37,7 +37,7 @@ func syncShifts(ctx context.Context, a *service.App) {
 			return
 		case <-ticker.C:
 		}
-		items, err := pendingShifts(ctx, a)
+		items, err := pendingShifts(ctx, a.DB)
 		if err != nil {
 			continue
 		}
@@ -63,13 +63,13 @@ func reviewShifts(ctx context.Context, a *service.App) {
 }
 
 func review(ctx context.Context, a *service.App) error {
-	updates, err := dueShifts(ctx, a)
+	updates, err := dueShifts(ctx, a.DB)
 	if err != nil {
 		return err
 	}
 	for _, u := range updates {
 		message := reviewMessage(service.Text(u, "action"))
-		if err = applyReview(ctx, a, u, shiftEvent(service.Text(u, "user_id"), message)); err != nil {
+		if err = applyReview(ctx, a.DB, u, shiftEvent(service.Text(u, "user_id"), message)); err != nil {
 			return err
 		}
 	}

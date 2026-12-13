@@ -38,7 +38,7 @@ func register(r *service.Request) (rpc.Data, error) {
 	if !service.Length(password, 12, 128) {
 		return nil, service.Invalid("password")
 	}
-	user, err := createUser(r, newUser{Name: name, Email: email, PasswordHash: hashPassword(password)})
+	user, err := createUser(r.Store(), newUser{Name: name, Email: email, PasswordHash: hashPassword(password)})
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func register(r *service.Request) (rpc.Data, error) {
 
 func credentials(r *service.Request) (rpc.Data, error) {
 	email := strings.ToLower(r.Get("email"))
-	u, err := loginAccount(r, email)
+	u, err := loginAccount(r.Store(), email)
 	if err != nil && rpc.Public(err).Status != 404 {
 		return nil, err
 	}
@@ -79,14 +79,14 @@ func getUser(r *service.Request) (rpc.Data, error) {
 	if r.ID != r.UserID() && !r.Admin() {
 		return nil, service.Denied()
 	}
-	return findUser(r)
+	return findUser(r.Store(), r.ID)
 }
 
 func deactivateUser(r *service.Request) (rpc.Data, error) {
 	if r.UserID() == r.ID {
 		return nil, service.Conflict()
 	}
-	return nil, deactivate(r)
+	return nil, deactivate(r.Store(), r.ID)
 }
 
 func updateUser(r *service.Request) (rpc.Data, error) {
@@ -97,7 +97,7 @@ func updateUser(r *service.Request) (rpc.Data, error) {
 		if r.UserID() == r.ID || len(r.Input) != 1 {
 			return nil, service.Conflict()
 		}
-		return setRole(r)
+		return setRole(r.Store(), r.ID, r.Get("role"))
 	}
 	if r.UserID() != r.ID {
 		return nil, service.Denied()
@@ -105,7 +105,7 @@ func updateUser(r *service.Request) (rpc.Data, error) {
 	if _, ok := r.Input["full_name"]; ok && !service.Length(r.Get("full_name"), 2, 100) {
 		return nil, service.Invalid("full_name")
 	}
-	return editProfile(r)
+	return editProfile(r.Store(), r.ID, r.Get("full_name"), r.Input["email_reminders"])
 }
 
 func applyChange(r *service.Request) (rpc.Data, error) {
@@ -113,7 +113,7 @@ func applyChange(r *service.Request) (rpc.Data, error) {
 	if op == "" || version < 1 {
 		return nil, service.Denied()
 	}
-	u, err := activeUser(r)
+	u, err := activeUser(r.Store(), r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func applyChange(r *service.Request) (rpc.Data, error) {
 		return nil, service.Conflict()
 	}
 	if r.Method == "MarkEmailVerified" {
-		return markVerified(r, version, op)
+		return markVerified(r.Store(), r.ID, version, op)
 	}
 	address := service.Text(u, "email")
 	col, newValue, template, body := "email", r.Get("email"), "email_changed", "Адрес почты изменён."
@@ -138,5 +138,17 @@ func applyChange(r *service.Request) (rpc.Data, error) {
 		return nil, service.Invalid("new_email")
 	}
 	events := outbox.Event(r.ID, template, "Безопасность аккаунта", body, address)
-	return writeCredential(r, version, op, col, newValue, events)
+	return writeCredential(r.Store(), r.ID, version, op, col, newValue, events)
+}
+
+func getAccessContext(r *service.Request) (rpc.Data, error) {
+	return accountByID(r.Store(), r.ID)
+}
+
+func findAccount(r *service.Request) (rpc.Data, error) {
+	return accountByEmail(r.Store(), r.Get("email"))
+}
+
+func listUsers(r *service.Request) (rpc.Data, error) {
+	return accountsByRole(r.Store(), r.Get("role"))
 }

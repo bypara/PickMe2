@@ -31,18 +31,30 @@ func putProfile(r *service.Request) (rpc.Data, error) {
 	if r.Get("owner_status") != "shelter" {
 		delete(r.Input, "shelter_name")
 	}
-	return nil, upsertProfile(r)
+	p := passport{
+		Species:             r.Get("species"),
+		Sex:                 r.Get("sex"),
+		BirthDate:           r.Get("birth_date"),
+		Color:               r.Get("color"),
+		DistinguishingMarks: r.Get("distinguishing_marks"),
+		MicrochipNumber:     r.Get("microchip_number"),
+		OwnerStatus:         r.Get("owner_status"),
+		ShelterName:         r.Get("shelter_name"),
+		OwnerName:           r.Get("owner_name"),
+		OwnerPhone:          r.Get("owner_phone"),
+	}
+	return nil, upsertProfile(r.Store(), r.ID, p)
 }
 
 func deleteMedicalRecord(r *service.Request) (rpc.Data, error) {
 	if _, err := record(r); err != nil {
 		return nil, err
 	}
-	return nil, hideRecord(r)
+	return nil, hideRecord(r.Store(), r.ID)
 }
 
 func record(r *service.Request) (rpc.Data, error) {
-	row, err := findRecord(r)
+	row, err := findRecord(r.Store(), r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,11 +66,11 @@ func book(r *service.Request) (rpc.Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	profile, err := findProfile(r)
+	profile, err := findProfile(r.Store(), r.ID)
 	if err != nil && rpc.Public(err).Status != 404 {
 		return nil, err
 	}
-	records, err := medicalRows(r, 0)
+	records, err := medicalRows(r.Store(), r.ID, r.Get("cursor"), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -69,11 +81,11 @@ func history(r *service.Request) (rpc.Data, error) {
 	if err := animalclient.Check(r, r.ID, false); err != nil {
 		return nil, err
 	}
-	n, err := r.Limit()
+	n, err := r.Store().Limit()
 	if err != nil {
 		return nil, err
 	}
-	items, err := medicalRows(r, n+1)
+	items, err := medicalRows(r.Store(), r.ID, r.Get("cursor"), n+1)
 	return service.Page(items, n), err
 }
 
@@ -114,5 +126,9 @@ func saveRecord(r *service.Request) (rpc.Data, error) {
 		m["product_name"] = nil
 	}
 	entry := medicalRecord{Kind: service.Text(m, "record_type"), Title: title, OccurredOn: day, NextDueOn: next, ProductName: m["product_name"], Notes: m["notes"]}
-	return writeRecord(r, entry)
+	return writeRecord(r.Store(), r.ID, r.UserID(), r.Method == "UpdateMedicalRecord", entry)
+}
+
+func hasMedicalBook(r *service.Request) (rpc.Data, error) {
+	return bookExists(r.Store(), r.ID)
 }

@@ -10,6 +10,17 @@ import (
 	"github.com/bypara/PickMe2/internal/service"
 )
 
+func limited(r *service.Request, scope string, max int) error {
+	n, err := incrementAttempts(r.Store(), service.HMAC(r.Secret, scope))
+	if err != nil {
+		return err
+	}
+	if n > max {
+		return rpc.Fail(429, "Слишком много попыток. Попробуйте позже.")
+	}
+	return nil
+}
+
 func begin(r *service.Request) (rpc.Data, error) {
 	if r.Meta("flow") == "" {
 		return nil, service.Denied()
@@ -74,7 +85,7 @@ func begin(r *service.Request) (rpc.Data, error) {
 		ID: id, UserID: service.Text(user, "id"), Purpose: purpose,
 		Version: service.Number(user, "credentials_version"), Target: target, Binding: service.HMAC(r.Secret, r.Meta("flow")),
 	}
-	c, err := insertChallenge(r, input)
+	c, err := insertChallenge(r.Store(), input)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +110,7 @@ func sendCode(r *service.Request, c rpc.Data, address string) error {
 	if err != nil {
 		return err
 	}
-	if err = saveCode(r, key, service.HMAC(r.Secret, key+code), service.Text(c, "id"), expires); err != nil {
+	if err = saveCode(r.Store(), key, service.HMAC(r.Secret, key+code), service.Text(c, "id"), expires); err != nil {
 		return err
 	}
 	_, err = r.Call("email", "EnqueueEmail", "", rpc.Data{"user_id": c["user_id"], "recipient": address, "template": c["purpose"], "key": key,
@@ -108,7 +119,7 @@ func sendCode(r *service.Request, c rpc.Data, address string) error {
 }
 
 func challenge(r *service.Request, id string) (rpc.Data, rpc.Data, error) {
-	c, err := findChallenge(r, id, service.HMAC(r.Secret, r.Meta("flow")))
+	c, err := findChallenge(r.Store(), id, service.HMAC(r.Secret, r.Meta("flow")))
 	if err != nil {
 		if rpc.Public(err).Status == 404 {
 			return nil, nil, service.Invalid("code")
@@ -144,7 +155,7 @@ func resendCode(r *service.Request) (rpc.Data, error) {
 	if err = limited(r, "resend:"+service.Text(u, "id"), 10); err != nil {
 		return nil, err
 	}
-	ok, err := reserveResend(r)
+	ok, err := reserveResend(r.Store(), r.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +166,7 @@ func resendCode(r *service.Request) (rpc.Data, error) {
 }
 
 func rotate(r *service.Request, c, u rpc.Data, stage string) (rpc.Data, error) {
-	next, err := nextGeneration(r, c, stage)
+	next, err := nextGeneration(r.Store(), c, stage)
 	if err != nil {
 		return nil, err
 	}
@@ -192,14 +203,14 @@ func confirm(r *service.Request) (rpc.Data, error) {
 	binding := service.HMAC(r.Secret, id+"/"+service.Text(r.Input, "new_password"))
 	if c["status"] == "pending" {
 		key := codeKey(c)
-		valid, err := verifyCode(r, key, service.HMAC(r.Secret, key+r.Get("code")))
+		valid, err := verifyCode(r.Store(), key, service.HMAC(r.Secret, key+r.Get("code")))
 		if err != nil {
 			return nil, err
 		}
 		if valid != 1 {
 			return nil, service.Invalid("code")
 		}
-		c, err = reserveOperation(r, id, c, binding)
+		c, err = reserveOperation(r.Store(), id, c, binding)
 		if err != nil {
 			return nil, err
 		}
@@ -236,7 +247,7 @@ func confirm(r *service.Request) (rpc.Data, error) {
 		}
 	}
 	// Завершаем выдачу только один раз. После потери сессии нужен новый вход.
-	if err = finishOperation(r, id, c); err != nil {
+	if err = finishOperation(r.Store(), id, c); err != nil {
 		return nil, err
 	}
 	if action == "ConfirmLogin" {

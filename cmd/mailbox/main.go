@@ -18,7 +18,7 @@ type letter struct {
 
 func main() {
 	var mu sync.Mutex
-	box := map[string]letter{}
+	box := map[string][]letter{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /emails", func(w http.ResponseWriter, r *http.Request) {
 		var m letter
@@ -29,7 +29,7 @@ func main() {
 		mu.Lock()
 		defer mu.Unlock()
 		m.Expiry = time.Now().Add(10 * time.Minute)
-		box[m.To[0]] = m
+		box[m.To[0]] = append(box[m.To[0]], m)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": rand.Text()})
 	})
@@ -43,9 +43,15 @@ func main() {
 		defer mu.Unlock()
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		for key, m := range box {
-			if time.Now().After(m.Expiry) {
+		for key, messages := range box {
+			for len(messages) > 0 && time.Now().After(messages[0].Expiry) {
+				messages[0] = letter{}
+				messages = messages[1:]
+			}
+			if len(messages) == 0 {
 				delete(box, key)
+			} else {
+				box[key] = messages
 			}
 		}
 		_ = json.NewEncoder(w).Encode(box)

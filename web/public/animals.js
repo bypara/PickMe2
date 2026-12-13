@@ -56,7 +56,7 @@ export async function show(root,user,path) {
 }
 
 async function detail(root,user,id){
-  const a=await api("animals/"+id+"/details");
+  const a=await api("animals/"+id+(user?"/details":""));
   document.title=a.name+" — PickMe2";
   root.innerHTML=`<a class="catalog-back" href="/">← Каталог</a><section class="animal-detail">
    ${media(a,true)}<div class="animal-detail-content"><h1>${esc(a.name)}</h1>

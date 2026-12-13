@@ -6,7 +6,12 @@ const root = $("#view");
 
 async function start() {
   if (["login","register","email-verification","password-reset"].includes(path)) return auth(path);
-  const user = await api("me").catch(e => {if (e.status!==401) throw e; return null;});
+  const user = await api("me").catch(e => {
+    if (e.status===401) return null;
+    if (path!==""&&!/^animals\/[0-9]+$/.test(path)) throw e;
+    errorBox(new Error("Не удалось проверить вход. Доступен публичный каталог."));
+    return null;
+  });
   $(".site-header").innerHTML=`<div>${user?`<a href="/profile" class="viewer">
    <span class="viewer-avatar">${esc(user.full_name.slice(0,1))}</span><div class="viewer-details"><strong>${esc(user.full_name)}</strong>
    <span>${user.role==="admin"?"Администратор":"Волонтёр"}</span></div></a>`:""}</div>

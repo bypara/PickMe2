@@ -41,3 +41,13 @@ dialog::backdrop { background:#17373680; }
 #sections { margin-top:2rem; }
 .animal-photo { background:var(--muted-surface); }
 .animal-caption h2 { font-family:inherit; font-weight:650; }
+@media (max-width:620px) {
+  .filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+  .filters > .field { grid-column:1 / -1; }
+  .tabs { gap:.15rem; justify-content:space-evenly; }
+  .tabs a { padding:.45rem; }
+  .line h1 { margin-bottom:.2rem; }
+  .catalog-shell > .form-notice { margin-bottom:1rem; }
+  .line + .catalog-lead { margin-top:1rem; }
+  .animal-detail-content h1 { font-size:2.4rem; }
+}

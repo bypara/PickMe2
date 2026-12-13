@@ -244,6 +244,8 @@ services:
       <<: *pg
       PGUSER: email
       PGDATABASE: email_db
+      RESEND_API_KEY: "${RESEND_API_KEY:-}"
+      RESEND_FROM_EMAIL: "${RESEND_FROM_EMAIL:-}"
       PGPASSWORD: "${EMAIL_DB_PASSWORD:-local-email-db-password}"
 
   web:

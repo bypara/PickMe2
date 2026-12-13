@@ -15,9 +15,16 @@ async function start() {
     $("[data-action=logout]").onclick=async () => {
       try { await api("logout","POST"); location.assign("/"); } catch (e) { errorBox(e); }
     };
-    const tabs={meetings:"Встречи",...(user.role==="admin"?{admin:"Управление"}:{}),notifications:"Уведомления",profile:"Профиль","":"Каталог"};
+    const tabs={shifts:"Смены",meetings:"Встречи",...(user.role==="admin"?{admin:"Управление"}:{}),notifications:"Уведомления",profile:"Профиль","":"Каталог"};
     $(".tabs").innerHTML=Object.entries(tabs).map(([url,label])=>`<a href="/${url}" ${url===path?'aria-current="page"':""}>${label}</a>`).join("");
   }
+  if(user && path==="") api("me/attendance-notices?limit=1").then(({items})=>{
+    if(!items.length)return;
+    const banner=document.createElement("p");
+    banner.className="form-notice";
+    banner.innerHTML='<a href="/shifts">Проверьте отметки и баланс</a> — есть пропуски или недоработка.';
+    root.before(banner);
+  }).catch(()=>{});
   if(user) api("me/notifications/unread-count").then(({count})=>{
     if(count) $('a[href="/notifications"]').textContent+=" ("+count+")";
   }).catch(()=>{});

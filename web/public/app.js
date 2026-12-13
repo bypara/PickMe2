@@ -15,7 +15,8 @@ async function start() {
     $("[data-action=logout]").onclick=async () => {
       try { await api("logout","POST"); location.assign("/"); } catch (e) { errorBox(e); }
     };
-    const tabs={shifts:"Смены",meetings:"Встречи",...(user.role==="admin"?{admin:"Управление"}:{}),notifications:"Уведомления",profile:"Профиль","":"Каталог"};
+    const tabs={"":"Каталог",meetings:"Встречи",shifts:"Смены",notifications:"Уведомления",profile:"Профиль"};
+    if (user.role==="admin") tabs.admin="Управление";
     $(".tabs").innerHTML=Object.entries(tabs).map(([url,label])=>`<a href="/${url}" ${url===path?'aria-current="page"':""}>${label}</a>`).join("");
   }
   if(user && path==="") api("me/attendance-notices?limit=1").then(({items})=>{
@@ -28,10 +29,22 @@ async function start() {
   if(user) api("me/notifications/unread-count").then(({count})=>{
     if(count) $('a[href="/notifications"]').textContent+=" ("+count+")";
   }).catch(()=>{});
-  if(path==="profile"){if(!user)return location.assign("/login");return (await import("./profile.js")).show(root,user);}
-  if(path==="notifications"){if(!user)return location.assign("/login");return (await import("./notifications.js")).show(root,user);}
-  if(path==="admin"){if(!user)return location.assign("/login");return (await import("./admin.js")).show(root,user);}
-  return (await import("./animals.js")).show(root,user,path);
+  const screens={
+    profile:()=>import("./profile.js"),
+    meetings:()=>import("./meetings.js"),
+    shifts:()=>import("./shifts.js"),
+    notifications:()=>import("./notifications.js"),
+    admin:()=>import("./admin.js")
+  };
+  if(Object.hasOwn(screens,path)){
+    if(!user)return location.assign("/login");
+    if(path==="admin"&&user.role!=="admin")throw new Error("Недостаточно прав.");
+    return (await screens[path]()).show(root,user);
+  }
+  if(path===""||/^animals\/(new|[0-9]+)$/.test(path)){
+    return (await import("./animals.js")).show(root,user,path);
+  }
+  root.innerHTML='<h1>Страница не найдена</h1><a href="/">В каталог</a>';
 }
 
 start().catch(e=>{root.textContent="";errorBox(e);});

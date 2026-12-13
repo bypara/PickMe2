@@ -63,7 +63,7 @@ async function detail(root,user,id){
    <span class="pill">${statuses[a.status]}</span><dl><div><dt>Порода</dt><dd>${esc(a.breed)}</dd></div>
    <div><dt>Место обнаружения</dt><dd>${esc(a.found_location)}</dd></div>
    <div><dt>Медкнижка</dt><dd>${a.has_medical_book==null?"Сведения недоступны":a.has_medical_book?"Есть":"Пока не заполнена"}</dd></div></dl>
-   <div class="actions">${user?button("Изменить","edit")+button("Удалить фото","removePhoto")+
+   <div class="actions">${user?(a.status==="available"?button("Познакомиться","meet",true):"")+button("Изменить","edit")+button("Удалить фото","removePhoto")+
     (user.role==="admin"?button("В архив","archive"):""):'<a href="/login">Войдите для записи на знакомство</a>'}</div>
    </div></section><div id="sections" class="stack"></div>`;
   if(user) (await import("./medical.js")).medical($("#sections"),user,a);
@@ -71,6 +71,7 @@ async function detail(root,user,id){
   const warning=sessionStorage.getItem("uploadWarning");
   if(warning){sessionStorage.removeItem("uploadWarning");errorBox(new Error(warning));}
   actions(root,{
+    meet:async()=> (await import("./meetings.js")).requestMeeting(id),
     edit:()=>edit(a),
     removePhoto:async()=>{if(confirm("Удалить фото?")){await api("animals/"+id+"/photo","DELETE");location.reload();}},
     archive:async()=>{if(confirm("Скрыть карточку из каталога?")){await api("animals/"+id,"DELETE");location.assign("/");}}

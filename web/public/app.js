@@ -15,7 +15,7 @@ async function start() {
     $("[data-action=logout]").onclick=async () => {
       try { await api("logout","POST"); location.assign("/"); } catch (e) { errorBox(e); }
     };
-    const tabs={...(user.role==="admin"?{admin:"Управление"}:{}),notifications:"Уведомления",profile:"Профиль","":"Каталог"};
+    const tabs={meetings:"Встречи",...(user.role==="admin"?{admin:"Управление"}:{}),notifications:"Уведомления",profile:"Профиль","":"Каталог"};
     $(".tabs").innerHTML=Object.entries(tabs).map(([url,label])=>`<a href="/${url}" ${url===path?'aria-current="page"':""}>${label}</a>`).join("");
   }
   if(user) api("me/notifications/unread-count").then(({count})=>{

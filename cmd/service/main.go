@@ -11,7 +11,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/bypara/PickMe2/internal/backend"
 	"github.com/bypara/PickMe2/internal/platform"
+	"github.com/bypara/PickMe2/internal/rpc"
 	"github.com/bypara/PickMe2/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -36,6 +38,8 @@ func main() {
 }
 
 func run(ctx context.Context, name string) error {
+	var pool *pgxpool.Pool
+	var client *redis.Client
 	checks := &healthServer{name: name}
 	if name != "sessions" {
 		if err := storage.Migrate(ctx, name); err != nil {
@@ -47,7 +51,7 @@ func run(ctx context.Context, name string) error {
 			return errors.New("проверьте параметры PostgreSQL")
 		}
 		cfg.MaxConns = 5
-		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		pool, err = pgxpool.NewWithConfig(ctx, cfg)
 		if err != nil {
 			return errors.New("не удалось создать пул PostgreSQL")
 		}
@@ -55,7 +59,7 @@ func run(ctx context.Context, name string) error {
 		checks.probes = append(checks.probes, pool.Ping)
 	}
 	if name == "sessions" || name == "verification" {
-		client := redis.NewClient(&redis.Options{
+		client = redis.NewClient(&redis.Options{
 			Addr: os.Getenv("REDIS_ADDR"), Username: name, Password: os.Getenv("REDIS_PASSWORD"),
 			DisableIdentity: true,
 		})
@@ -72,6 +76,21 @@ func run(ctx context.Context, name string) error {
 	}
 	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsConfig)), grpc.MaxRecvMsgSize(platform.MaxRPC))
 	pb.RegisterHealthServer(srv, checks)
+	peers := rpc.Clients{}
+	for _, peer := range platform.Services {
+		if name == peer {
+			continue
+		}
+		conn, err := platform.Dial(tlsConfig, peer)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		peers[peer] = conn
+	}
+	if err := backend.Register(ctx, srv, name, pool, client, peers); err != nil {
+		return err
+	}
 	go func() {
 		<-ctx.Done()
 		timer := time.AfterFunc(5*time.Second, srv.Stop)

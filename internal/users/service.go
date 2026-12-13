@@ -12,16 +12,6 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-func getAccessContext(r *service.Request) (rpc.Data, error) {
-	return r.One("SELECT "+publicUser+",credentials_version FROM users WHERE id=$1", r.ID)
-}
-
-func findAccount(r *service.Request) (rpc.Data, error) {
-	return r.One("SELECT "+publicUser+",credentials_version FROM users WHERE email=$1", r.Get("email"))
-}
-
-const publicUser = "id,full_name,email,role,active,email_reminders,email_verified_at,created_at"
-
 // Ограничиваем число одновременных вычислений Argon2id по памяти контейнера.
 var slots = make(chan struct{}, 3)
 
@@ -48,7 +38,7 @@ func register(r *service.Request) (rpc.Data, error) {
 	if !service.Length(password, 12, 128) {
 		return nil, service.Invalid("password")
 	}
-	user, err := r.One("INSERT INTO users(full_name,email,password_hash) VALUES($1,$2,$3) RETURNING "+publicUser, name, email, hashPassword(password))
+	user, err := createUser(r, newUser{Name: name, Email: email, PasswordHash: hashPassword(password)})
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +54,7 @@ func register(r *service.Request) (rpc.Data, error) {
 
 func credentials(r *service.Request) (rpc.Data, error) {
 	email := strings.ToLower(r.Get("email"))
-	u, err := r.One("SELECT "+publicUser+",credentials_version,password_hash FROM users WHERE email=$1", email)
+	u, err := loginAccount(r, email)
 	if err != nil && rpc.Public(err).Status != 404 {
 		return nil, err
 	}
@@ -89,18 +79,14 @@ func getUser(r *service.Request) (rpc.Data, error) {
 	if r.ID != r.UserID() && !r.Admin() {
 		return nil, service.Denied()
 	}
-	return r.One("SELECT "+publicUser+" FROM users WHERE id=$1", r.ID)
-}
-
-func listUsers(r *service.Request) (rpc.Data, error) {
-	return r.List("SELECT "+publicUser+" FROM users WHERE ($1='' OR role=$1)", r.Get("role"))
+	return findUser(r)
 }
 
 func deactivateUser(r *service.Request) (rpc.Data, error) {
 	if r.UserID() == r.ID {
 		return nil, service.Conflict()
 	}
-	return nil, r.Exec("UPDATE users SET active=false WHERE id=$1", r.ID)
+	return nil, deactivate(r)
 }
 
 func updateUser(r *service.Request) (rpc.Data, error) {
@@ -111,7 +97,7 @@ func updateUser(r *service.Request) (rpc.Data, error) {
 		if r.UserID() == r.ID || len(r.Input) != 1 {
 			return nil, service.Conflict()
 		}
-		return r.One("UPDATE users SET role=$2 WHERE id=$1 RETURNING "+publicUser, r.ID, r.Get("role"))
+		return setRole(r)
 	}
 	if r.UserID() != r.ID {
 		return nil, service.Denied()
@@ -119,7 +105,7 @@ func updateUser(r *service.Request) (rpc.Data, error) {
 	if _, ok := r.Input["full_name"]; ok && !service.Length(r.Get("full_name"), 2, 100) {
 		return nil, service.Invalid("full_name")
 	}
-	return r.One("UPDATE users SET full_name=coalesce(nullif($2,''),full_name),email_reminders=coalesce($3,email_reminders) WHERE id=$1 RETURNING "+publicUser, r.ID, r.Get("full_name"), r.Input["email_reminders"])
+	return editProfile(r)
 }
 
 func applyChange(r *service.Request) (rpc.Data, error) {
@@ -127,7 +113,7 @@ func applyChange(r *service.Request) (rpc.Data, error) {
 	if op == "" || version < 1 {
 		return nil, service.Denied()
 	}
-	u, err := r.One("SELECT email,last_operation,credentials_version FROM users WHERE id=$1 AND active", r.ID)
+	u, err := activeUser(r)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +124,7 @@ func applyChange(r *service.Request) (rpc.Data, error) {
 		return nil, service.Conflict()
 	}
 	if r.Method == "MarkEmailVerified" {
-		return r.One(`UPDATE users SET email_verified_at=coalesce(email_verified_at,now()),last_operation=$3
-   WHERE id=$1 AND credentials_version=$2 AND active RETURNING true AS ok`, r.ID, version, op)
+		return markVerified(r, version, op)
 	}
 	address := service.Text(u, "email")
 	col, newValue, template, body := "email", r.Get("email"), "email_changed", "Адрес почты изменён."
@@ -152,6 +137,6 @@ func applyChange(r *service.Request) (rpc.Data, error) {
 	} else if !service.ValidEmail(newValue) || newValue == address {
 		return nil, service.Invalid("new_email")
 	}
-	return r.One("UPDATE users SET "+col+`=$4,credentials_version=credentials_version+1,last_operation=$3,events=events||$5::jsonb
-  WHERE id=$1 AND credentials_version=$2 AND active RETURNING true AS ok`, r.ID, version, op, newValue, outbox.Event(r.ID, template, "Безопасность аккаунта", body, address))
+	events := outbox.Event(r.ID, template, "Безопасность аккаунта", body, address)
+	return writeCredential(r, version, op, col, newValue, events)
 }

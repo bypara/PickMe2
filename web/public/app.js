@@ -1,0 +1,24 @@
+import {$, api, brand, esc, button, errorBox} from "./ui.js";
+import {auth} from "./auth.js";
+
+const path = location.pathname.slice(1);
+const root = $("#view");
+
+async function start() {
+  if (["login","register","email-verification","password-reset"].includes(path)) return auth(path);
+  const user = await api("me").catch(e => {if (e.status!==401) throw e; return null;});
+  $(".site-header").innerHTML=`<div>${user?`<a href="/profile" class="viewer">
+   <span class="viewer-avatar">${esc(user.full_name.slice(0,1))}</span><div class="viewer-details"><strong>${esc(user.full_name)}</strong>
+   <span>${user.role==="admin"?"Администратор":"Волонтёр"}</span></div></a>`:""}</div>
+   ${brand}<div class="site-actions">${user?button("Выйти","logout"):'<a href="/login" class="button button-primary">Войти</a>'}</div>`;
+  if (user) {
+    $("[data-action=logout]").onclick=async () => {
+      try { await api("logout","POST"); location.assign("/"); } catch (e) { errorBox(e); }
+    };
+    const tabs={"":"Каталог"};
+    $(".tabs").innerHTML=Object.entries(tabs).map(([url,label])=>`<a href="/${url}" ${url===path?'aria-current="page"':""}>${label}</a>`).join("");
+  }
+  root.innerHTML="<h1>Животные</h1><p>Готовим каталог питомцев.</p>";
+}
+
+start().catch(e=>{root.textContent="";errorBox(e);});

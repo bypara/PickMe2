@@ -4,19 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PickMe2 — приют для животных</title>
-  <style>
-    body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #fcf8f0; color: #233e36; font: 1.125rem/1.6 system-ui, sans-serif; }
-    main { padding: 2rem; }
-    h1 { font-size: clamp(3rem, 10vw, 6rem); line-height: 1; letter-spacing: -.06em; margin: 0; }
-    p { max-width: 36ch; }
-    a { color: inherit; text-underline-offset: .25em; }
-  </style>
+  <link rel="stylesheet" href="/pickme.css">
+  <link rel="stylesheet" href="/auth.css">
+  <link rel="stylesheet" href="/animals.css">
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/app.js"></script>
 </head>
-<body>
-  <main>
-    <h1>PickMe2</h1>
-    <p>Готовим каталог питомцев и пространство для волонтёров приюта.</p>
-    <a href="/api/ready">Проверить готовность сервисов</a>
+<body class="site-frame">
+  <header class="site-header"></header>
+  <nav class="tabs" aria-label="Разделы"></nav>
+  <main class="catalog-shell">
+    <p role="alert" hidden class="form-error"></p>
+    <div id="view"><p>Загружаем страницу…</p></div>
   </main>
 </body>
 </html>

@@ -1,0 +1,39 @@
+button, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+h1,h2,h3,p,strong,span { overflow-wrap: anywhere; }
+h2,h3 { margin: 0; }
+h2 { font: 400 1.8rem/1.2 var(--display-font); }
+h3 { font-size: 1.05rem; }
+.tabs,.line,.actions,.filters { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.line { justify-content: space-between; }
+.tabs { justify-content: center; background: var(--surface); padding: .6rem 1rem; border-bottom: 1px solid var(--border); }
+.tabs:empty { display: none; }
+.tabs a { padding: .5rem .85rem; text-decoration: none; font-size: .9rem; }
+.tabs a:hover,.tabs a[aria-current] { border-radius: 9px; background: var(--muted-surface); }
+.stack,.card { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.card { border: 1px solid var(--border); border-radius: 16px; padding: clamp(1rem, 3vw, 1.6rem); background: var(--surface); }
+.columns { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 1rem; align-items:start; }
+.muted, small { color:var(--muted); line-height:1.55; }
+.catalog-shell h1 { margin-bottom: 1.4rem; }
+.catalog-lead { margin: 0 0 1.4rem; }
+.filters { margin: 1.4rem 0; align-items: end; }
+.filters > .field { flex: 1; min-width:min(100%,200px); }
+.field span { font-size: .89rem; font-weight: 550; }
+.field select,.field textarea { border:1px solid var(--border); background: var(--surface); min-height:44px; padding:.65rem; border-radius:9px; width:100%; }
+.field input[type=checkbox] { width:20px; min-height:20px; }
+dialog { width:min(94vw,480px); padding:1.6rem; color:var(--ink); background:var(--surface); border-radius:18px; border:0; }
+dialog::backdrop { background:#17373680; }
+.close { background:none; border:none; font-size:1.8rem; }
+.pill { display:inline-block; font-size:.84rem; padding:.5rem .8rem; background:var(--muted-surface); border-radius:24px; }
+.form-error { margin-bottom:.8rem; }
+.auth-switch a { display:inline-block; padding:.35rem; }
+.viewer { text-decoration:none; }
+.form-notice a { font-weight:600; }
+@media(max-width:620px){
+ .tabs { gap:.15rem; }
+ .tabs a { padding:.5rem; }
+ .card .button { font-size:.85rem; }
+ .site-actions .button { min-width:0; }
+ .site-header .brand { gap:5px; font-size:1rem; }
+ .site-header .brand-mark { display:none; }
+}

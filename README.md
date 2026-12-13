@@ -39,6 +39,8 @@ docker run --rm -v "${PWD}:/workspace" pickme2-buf lint
 docker run --rm -v "${PWD}:/workspace" pickme2-buf generate
 ```
 
+Контракт HTTP API доступен в [Swagger UI](http://localhost:8080/docs/) и в [OpenAPI JSON](http://localhost:8080/api/openapi.json). Спецификация и маршрутизация используют общий список в `internal/gateway/routes.go`.
+
 ## Роли и доступ
 
 | Кто | Что доступно |

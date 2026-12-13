@@ -15,6 +15,9 @@ import (
 // New создаёт HTTP API с проверкой источника запросов на изменение данных.
 func New(clients map[string]pb.HealthClient) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, spec())
+	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
